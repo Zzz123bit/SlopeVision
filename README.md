@@ -20,13 +20,35 @@ Then pick a reconstruction backend (only one is needed):
 - **colmap** — CPU, no weights, accurate but sparser coverage: `pip install pycolmap`
 - **omega** — gated weights: accept the licence on `facebook/VGGT-Omega`, then `huggingface-cli login`
 
-`--backend npz` replays a pre-computed reconstruction; that is what the bundled `examples/` run uses.
+`--backend npz` replays a reconstruction you already saved as per-epoch `.npz` files (`points` / `colors` / `markers`),
+so the analysis can be re-run without repeating reconstruction and without a GPU.
 
-## Run (no photos needed)
+## Demo
+**<https://zzz123bit.github.io/SlopeVision/>** — a generated inspection report, straight HTML, no install and no backend.
+
+Run the same thing locally (no photos, no GPU):
 ```
 python -m uvicorn slopevision.api:app --port 8000     # then open http://localhost:8000 and click "运行模拟演示"
 python test_synth.py                                  # CLI self-test with ground truth
 ```
+The page ships six example runs: four synthetic scenarios (rain erosion, light rain, reconstruction drift, failed
+calibration) plus two photo runs over the bundled `examples/rendered_close` (VGGT needs a GPU; COLMAP + SGBM is CPU).
+
+![Web UI](docs/images/web_ui.png)
+
+## Output
+
+The `标准降雨冲刷过程` example — 4 epochs over 1.5 h, three gullies, one local collapse, bare soil on the left half of the
+slope and a protected cover on the right half:
+
+<p align="center">
+  <img src="docs/images/change_map.png" width="46%">
+  <img src="docs/images/timeline.png" width="52%">
+</p>
+
+Every run writes `report.html` next to its figures and `results.json`:
+
+![Report](docs/images/report_overview.png)
 
 ## Real data workflow
 1. `python make_markers.py` -> print `markers_sheet.png` at 100% scale. Glue the 8 markers on a rigid frame
