@@ -117,3 +117,30 @@ python bench/from_sfm_clouds.py --epochs <数据目录> --out bench/runs/field \
 - 支持 `.ply` / `.txt` / `.xyz` / `.csv` / `.asc`；`.las`、`.laz`、`.e57` 需要先导出成 `.ply`（CloudCompare 或 laspy/pye57），脚本会直接提示；
 - `--cell` 建议按点密度调，野外小区用 0.01 更稳；`--z-gate`、`--plane-gate` 在坡面粗糙时可放大；
 - 自测：拿一份 4 期点云跑一遍，结果应与原始流程一致（本项目实测 2.673 L / 25.9 mm / 3 冲沟 / 1 坍塌）。
+
+### 7.1 下载样例包
+
+TU Dresden 的服务器**把每个连接限速在约 16 KB/s**，单线程下 3.08 GB 要 50 小时；带宽随连接数线性叠加，所以用并行分段下载：
+
+```bash
+python bench/fetch_sample.py --out data/opara/00_B_sample_plot.7z --parts 24   # 约 370 KB/s，2.5 小时
+```
+
+每个分片写在 `.partNN`，中断后重跑同一条命令即续传；全部完成后自动合并并校验总大小。第三方镜像没有，`00_B_sample_plot` 已是最小可用包（完整 `III_plot.7z` 是 1.06 TB）。
+
+### 7.2 包内结构（据随包 `Data-description-template.pdf`）
+
+```
+III_plot/<降雨试验日期>/
+  III_plot_0_raw/          GCPs(.txt,.jpg) · Protocol_fieldwork(.csv，含 discharge/sediment 时间序列) · SLR(.jpg 原始影像)
+  III_plot_1_processed/    Camera_calibration(.xml) · SfM_timelapse(.ply 稠密点云, .txt 精度图与 M3C2 变化检测)
+```
+
+只需要解压点云和元数据，`.jpg` 原始影像与本流程无关（要走 VGGT 时才需要）。`bsdtar` 读 7z 无需装 7-Zip：
+
+```bash
+tar -tf data/opara/00_B_sample_plot.7z | grep -i "\.ply$"        # 先看有哪些点云
+tar -xf data/opara/00_B_sample_plot.7z -C data/opara/plot "*.ply" "*.csv" "*.txt"
+```
+
+解压出的目录一般一期一个子文件夹，时间从文件名里的日期时间推，喂给 `from_sfm_clouds.py --flat` 或直接按子文件夹模式处理。
