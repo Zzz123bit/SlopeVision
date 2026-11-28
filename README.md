@@ -2,6 +2,17 @@
 
 Photos of a lab slope model, taken at several times -> metric 3D -> erosion / deposition / gully / collapse maps -> report.
 
+## Framework
+
+![Framework](docs/images/framework.png)
+
+A marker board is what makes the result metric: every epoch is reconstructed in its own arbitrary frame, and the eight
+ArUco centres give the similarity transform (scale included) into one board frame. From there the pipeline is
+`recon.py` (per-epoch point cloud) -> `align.py` (marker frame + trimmed ICP) -> `dem.py` (slope plane, 5 mm grid) ->
+`register.py` (stable-zone constrained drift correction) -> `change.py` + `semantic.py` (differencing, noise threshold,
+gullies, collapses, per-zone volumes) -> `viz.py` (figures and the self-contained report). `service.py` exposes that same
+chain as a CLI, a REST API and the web page.
+
 ## Install
 
 Python 3.12 (the version this was developed on). A CUDA GPU is only needed for the default VGGT backend — everything after
