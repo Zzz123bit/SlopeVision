@@ -1,0 +1,200 @@
+"""Job runner shared by the CLI and the REST API."""
+import json, os, re, threading, time, traceback, uuid
+import numpy as np
+from . import pipeline, recon, synth
+
+WORK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workspace")
+JOBS = {}
+_LOCK = threading.Lock()          # one GPU job at a time
+
+
+def load_layout(path):
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def epochs_from_folder(root, backend="vggt", **kw):
+    """root/<epoch>/*.jpg ; epoch folder name 'T0_0h', 'T1_0.5h' ... time parsed from `_<num>h`, else order."""
+    subs = sorted(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))
+    eps = []
+    for k, d in enumerate(subs):
+        m = re.search(r"_(\d+(?:\.\d+)?)h$", d)
+        if kw.get("log"):
+            kw["log"](f"epoch {d}")
+        r = recon.reconstruct(os.path.join(root, d), backend=backend, **kw)
+        eps.append({"name": d, "time_h": float(m.group(1)) if m else float(k), **r})
+    return eps
+
+
+def epochs_from_npz(root):
+    eps = []
+    for f in sorted(os.listdir(root)):
+        if f.endswith(".npz"):
+            z = np.load(os.path.join(root, f), allow_pickle=True)
+            m = re.search(r"_(\d+(?:\.\d+)?)h", f)
+            eps.append({"name": f[:-4], "time_h": float(m.group(1)) if m else float(len(eps)),
+                        "points": z["points"], "colors": z["colors"], "markers": z["markers"].item()})
+    return eps
+
+
+def new_job(kind):
+    jid = time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+    JOBS[jid] = {"id": jid, "kind": kind, "status": "queued", "log": [], "result": None, "error": None,
+                 "out_dir": os.path.join(WORK, jid)}
+    return JOBS[jid]
+
+
+def start_job(job, fn):
+    def run():
+        with _LOCK:
+            job["status"] = "running"
+            try:
+                job["result"] = fn(lambda m: job["log"].append(m))
+                job["status"] = "done"
+            except Exception as e:                       # surface to UI instead of dying silently
+                job["status"] = "error"
+                job["error"] = f"{type(e).__name__}: {e}"
+                job["log"].append(traceback.format_exc())
+    threading.Thread(target=run, daemon=True).start()
+
+
+ZONES = [{"name": "bare (control)", "box": [0, 0.5, 0, 1], "control": True},
+         {"name": "mulch/mesh", "box": [0.5, 1, 0, 1], "control": False}]
+
+
+def synthetic_job(n_epochs=4, cell=0.005, max_stage=1.0, drift_mm=None, marker_noise_mm=0.0, register_mode=None,
+                  kind="synthetic"):
+    """Simulated slope with known ground truth. drift_mm: per-epoch smooth reconstruction warp (list, mm);
+    marker_noise_mm: random error added to each marker's 3D position (simulates poor scale calibration)."""
+    job = new_job(kind)
+
+    def fn(say):
+        stages = np.linspace(0, max_stage, n_epochs)
+        rng = np.random.default_rng(7)
+        eps = []
+        for k, s in enumerate(stages):
+            say(f"simulating epoch {k} (erosion stage {s:.2f})")
+            e = synth.make_epoch(float(s), seed=10 + k, rotate=False)
+            if drift_mm:
+                e = synth.add_drift(e, amp=drift_mm[k] / 1000)
+            if marker_noise_mm:
+                e["markers"] = {i: v + rng.normal(0, marker_noise_mm / 1000, 3) for i, v in e["markers"].items()}
+            e = synth.pose_randomize(e, seed=100 + k)           # arbitrary frame/scale, like a real reconstruction
+            e.update(name=f"T{k}_{k*0.5:g}h", time_h=k * 0.5)
+            eps.append(e)
+        cfg = {"markers": synth.marker_layout(), "cell": cell, "zones": ZONES}
+        if register_mode:
+            cfg["register_mode"] = register_mode
+        res = pipeline.run(eps, cfg, job["out_dir"], say)
+        res["truth"] = [{"to": eps[k]["name"], "erosion_L": synth.true_erosion_litres(float(s))}
+                        for k, s in enumerate(stages) if k > 0]
+        return res
+    start_job(job, fn)
+    return job
+
+
+# ---------------------------------------------------------------- demo examples shown on the web page
+ROOT_DIR = os.path.dirname(WORK)
+EX_PHOTOS = os.path.join(ROOT_DIR, "examples", "rendered_close")
+
+EXAMPLES = [
+    {"id": "standard", "kind": "synthetic", "title": "标准降雨冲刷过程",
+     "desc": "4 个时相（0 / 0.5 / 1 / 1.5 h），冲刷逐步加剧，出现 3 条冲沟和 1 处局部坍塌。左半坡为裸土对照区，右半坡为覆盖防护区。",
+     "shows": "4D 演化曲线、冲沟长宽、坍塌识别、防护减蚀效果", "eta": "约 15 秒，无需照片和 GPU",
+     "params": {"n_epochs": 4}},
+    {"id": "light", "kind": "synthetic", "title": "小雨轻微冲刷",
+     "desc": "3 个时相，冲刷强度只有标准样例的 30%，变化浅、范围小。",
+     "shows": "低风险判定、噪声阈值以下的变化不报告", "eta": "约 10 秒，无需照片和 GPU",
+     "params": {"n_epochs": 3, "max_stage": 0.3}},
+    {"id": "drift", "kind": "synthetic", "title": "重建漂移与稳定区配准",
+     "desc": "每期重建叠加了不同的平滑变形（±8 mm），模拟低成本重建的系统误差，再用稳定区约束的非刚性配准修正。",
+     "shows": "多时相配准：查看报告里的配准前后误差", "eta": "约 10 秒，无需照片和 GPU",
+     "params": {"n_epochs": 3, "drift_mm": [0, 8, -6], "register_mode": "nonrigid"}},
+    {"id": "unreliable", "kind": "synthetic", "title": "标定失败：测量不可信",
+     "desc": "标志点位置被加入约 10 mm 的随机误差（如标志移动、量错坐标），冲刷本身很轻。",
+     "shows": "可信度检查：系统不会给出“低风险”结论，而是提示测量不可信", "eta": "约 10 秒，无需照片和 GPU",
+     "params": {"n_epochs": 2, "max_stage": 0.3, "marker_noise_mm": 10}},
+    {"id": "photos_vggt", "kind": "photos", "title": "照片输入：VGGT 重建",
+     "desc": "渲染的土箱照片（每期 6 张，相机 0.8 m），第二期出现 1 条冲沟、1 处 20 mm 深的坍塌和 1 处堆积。全流程从照片开始。",
+     "shows": "从照片到报告的完整流程；VGGT 会把凹陷测浅（已知局限）", "eta": "约 1 分钟，需要 GPU",
+     "root": EX_PHOTOS, "backend": "vggt", "kw": {"conf_pct": 0},
+     "truth_note": "真值：整块土面冲刷 0.148 L，坍塌最深 20 mm"},
+    {"id": "photos_colmap", "kind": "photos", "title": "照片输入：COLMAP + SGBM 重建",
+     "desc": "同一组渲染照片，改用传统摄影测量：COLMAP 求相机位姿，SGBM 做稠密匹配。",
+     "shows": "深度更准，但只有部分土面有数据（6 张照片偏少）", "eta": "约 1 分钟，仅用 CPU",
+     "root": EX_PHOTOS, "backend": "colmap", "kw": {},
+     "truth_note": "真值：整块土面冲刷 0.148 L，坍塌最深 20 mm"},
+]
+
+
+def _photo_list(root):
+    out = {}
+    if os.path.isdir(root):
+        for d in sorted(os.listdir(root)):
+            p = os.path.join(root, d)
+            if os.path.isdir(p):
+                out[d] = sorted(f for f in os.listdir(p) if f.lower().endswith((".jpg", ".jpeg", ".png")))
+    return out
+
+
+def list_examples():
+    res = []
+    for ex in EXAMPLES:
+        item = {k: ex[k] for k in ("id", "kind", "title", "desc", "shows", "eta")}
+        item["truth_note"] = ex.get("truth_note")
+        item["available"], item["why"] = True, None
+        if ex["kind"] == "photos":
+            photos = _photo_list(ex["root"])
+            item["photos"] = {ep: fs[:3] for ep, fs in photos.items()}
+            if len(photos) < 2 or not os.path.isfile(os.path.join(ex["root"], "layout.json")):
+                item["available"], item["why"] = False, f"示例照片缺失：{ex['root']}"
+            elif ex["backend"] == "vggt":
+                try:
+                    import torch
+                    from vggt.models.vggt import VGGT  # noqa
+                    if not torch.cuda.is_available():
+                        item["available"], item["why"] = False, "没有可用的 GPU"
+                except Exception:
+                    item["available"], item["why"] = False, "VGGT 未安装"
+            elif ex["backend"] == "colmap":
+                try:
+                    import pycolmap  # noqa
+                except Exception:
+                    item["available"], item["why"] = False, "pycolmap 未安装"
+        res.append(item)
+    return res
+
+
+def example_photo_path(eid, epoch, name):
+    ex = next((e for e in EXAMPLES if e["id"] == eid and e["kind"] == "photos"), None)
+    if ex is None:
+        return None
+    p = os.path.abspath(os.path.join(ex["root"], epoch, name))
+    return p if p.startswith(os.path.abspath(ex["root"]) + os.sep) and os.path.isfile(p) else None
+
+
+def run_example(eid):
+    ex = next((e for e in EXAMPLES if e["id"] == eid), None)
+    if ex is None:
+        raise KeyError(eid)
+    if ex["kind"] == "synthetic":
+        job = synthetic_job(kind=f"example:{eid}", **ex["params"])
+    else:
+        job = folder_job(ex["root"], os.path.join(ex["root"], "layout.json"), ex["backend"], kind=f"example:{eid}",
+                         **ex["kw"])
+    job["example"] = {"id": eid, "title": ex["title"], "truth_note": ex.get("truth_note")}
+    return job
+
+
+def folder_job(root, layout_path, backend="vggt", user_cfg=None, kind="folder", **kw):
+    job = new_job(kind)
+
+    def fn(say):
+        cfg = {"markers": load_layout(layout_path)["markers"], **(load_layout(layout_path).get("config", {})), **(user_cfg or {})}
+        say(f"reconstructing epochs under {root} with {backend}")
+        if backend == "colmap":
+            kw["log"] = say
+        eps = epochs_from_npz(root) if backend == "npz" else epochs_from_folder(root, backend, **kw)
+        return pipeline.run(eps, cfg, job["out_dir"], say)
+    start_job(job, fn)
+    return job

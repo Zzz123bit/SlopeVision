@@ -1,0 +1,71 @@
+{
+ "note": "marker CENTRE coordinates in metres in your frame; edit after measuring",
+ "markers": {
+  "0": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "1": [
+   0.1,
+   0.0,
+   0.0
+  ],
+  "2": [
+   0.2,
+   0.0,
+   0.0
+  ],
+  "3": [
+   0.3,
+   0.0,
+   0.0
+  ],
+  "4": [
+   0.0,
+   0.1,
+   0.0
+  ],
+  "5": [
+   0.1,
+   0.1,
+   0.0
+  ],
+  "6": [
+   0.2,
+   0.1,
+   0.0
+  ],
+  "7": [
+   0.3,
+   0.1,
+   0.0
+  ]
+ },
+ "config": {
+  "marker_size": 0.06,
+  "cell": 0.005,
+  "zones": [
+   {
+    "name": "bare (control)",
+    "box": [
+     0,
+     0.5,
+     0,
+     1
+    ],
+    "control": true
+   },
+   {
+    "name": "protected",
+    "box": [
+     0.5,
+     1,
+     0,
+     1
+    ],
+    "control": false
+   }
+  ]
+ }
+}

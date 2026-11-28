@@ -1,0 +1,18 @@
+# Core pipeline (CPU)
+numpy<2
+scipy
+scikit-image
+opencv-python>=4.8      # needs cv2.aruco.ArucoDetector
+matplotlib
+trimesh
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+
+# Reconstruction backends (optional)
+pycolmap>=4.2            # backend "colmap" (CPU)
+# backend "vggt": PyTorch with CUDA, then install VGGT from the official repo:
+#   git clone https://github.com/facebookresearch/vggt && pip install --no-deps -e ./vggt
+#   pip install einops safetensors huggingface_hub
+# weights facebook/VGGT-1B download automatically on first use
