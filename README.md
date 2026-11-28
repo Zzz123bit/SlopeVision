@@ -61,6 +61,21 @@ Every run writes `report.html` next to its figures and `results.json`:
 
 ![Report](docs/images/report_overview.png)
 
+## Benchmark
+
+`bench/benchmark.py` runs the same session through several reconstruction backends and scores the numbers
+against ground truth that does not come from the reconstruction, printing a table plus figures and an Excel
+sheet. A synthetic baseline needs neither photos nor a GPU:
+
+```
+python bench/benchmark.py --synth --out bench/runs/synth
+```
+
+The point is not a good-looking accuracy number: it is knowing **where the error comes from**. The synthetic
+run separates the analysis chain's own error (thresholding and 5 mm rasters eat roughly 15% of the volume)
+from reconstruction error, and the photo run shows the two backends failing in different ways. Real-data
+usage, the truth-file format and how to fill it from the lab protocol are in [bench/README.md](bench/README.md).
+
 ## Real data workflow
 1. `python make_markers.py` -> print `markers_sheet.png` at 100% scale. Glue the 8 markers on a rigid frame
    around the soil box (not on the soil). Measure each marker CENTRE (m) and edit `layout_template.json` -> `layout.json`.
