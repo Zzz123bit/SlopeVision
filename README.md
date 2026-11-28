@@ -1,4 +1,4 @@
-# 坡镜智安 SlopeVision
+﻿# 坡镜智安 SlopeVision
 
 Photos of a lab slope model, taken at several times -> metric 3D -> erosion / deposition / gully / collapse maps -> report.
 
@@ -72,10 +72,10 @@ Four layers, each answering a different question, and each labelled with what it
 | Synthetic baseline (no reconstruction) | How much error does the analysis chain itself carry? ~15% of the volume | done |
 | Rendered scene, two backends | How large is the reconstruction error? VGGT −91.3% / 7.5 mm at 100% coverage; COLMAP −47.8% / 3.2 mm at 41% | done |
 | Real soil-box trial | Absolute accuracy on real soil, against sediment-trap weighing | pending |
-| Third-party open data | Does it work on data someone else collected? | in progress |
+| Third-party open data | Does the chain run on data someone else collected? It does; the frame times are unknown, so accuracy stays unclaimed | ran end to end |
 
-Two of the four are finished. The figures above are from rendered and synthetic data and are labelled as such
-in the report; nothing here claims real-soil accuracy yet.
+Two layers are complete, one ran end to end without establishing accuracy, and the real-soil trial is still
+pending. Every figure above is labelled with the data it came from; nothing here claims real-soil accuracy yet.
 
 ## Benchmark
 

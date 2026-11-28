@@ -38,15 +38,27 @@ def compare(dem0, dem1, cfg):
     out["net_loss_L"] = out["erosion_vol_L"] - out["deposition_vol_L"]
     # deformation rate field (smoothed), per interval, caller divides by dt
     out["defo_mm"] = ndi.gaussian_filter(np.where(valid, diff, 0.0), 2) * 1000
-    out["gullies"], out["collapses"], out["gully_mask"], out["collapse_mask"] = detect_features(d, ero, cfg, thr)
+    out["gullies"], out["collapses"], out["gully_mask"], out["collapse_mask"] = detect_features(d, ero, cfg, thr, valid)
     return out
 
 
-def detect_features(d, ero, cfg, thr):
-    """Returns (gullies, collapses, gully_mask, collapse_mask). thr = detection threshold (m) of this comparison."""
+def detect_features(d, ero, cfg, thr, valid=None):
+    """Returns (gullies, collapses, gully_mask, collapse_mask). thr = detection threshold (m) of this comparison.
+
+    `valid` is the DEM coverage mask. When cfg["collapse_edge_margin"] > 0 a region is only called a collapse
+    if every one of its cells is at least that far from an invalid cell - a plot frame or a gap in coverage
+    produces deep, compact, entirely fictitious "collapses" along the border, and this is the cheap fix.
+    """
     cell = cfg["cell"]
     gullies, collapses = [], []
     gmask, cmask = np.zeros_like(ero), np.zeros_like(ero)
+    edge_margin = float(cfg.get("collapse_edge_margin", 0.0) or 0.0)
+    border_dist = None
+    if edge_margin > 0 and valid is not None:
+        border_dist = ndi.distance_transform_edt(valid)          # cells -> distance to nearest invalid cell
+        rim = np.zeros_like(valid)
+        rim[0, :] = rim[-1, :] = rim[:, 0] = rim[:, -1] = True   # the ROI border is usually fully valid, so
+        border_dist = np.minimum(border_dist, ndi.distance_transform_edt(~rim))   # count it as an edge too
     lab = label(ero, connectivity=2)
     for r in regionprops(lab):
         m = lab == r.label
@@ -67,6 +79,8 @@ def detect_features(d, ero, cfg, thr):
         if length >= cfg["gully_min_len"] and aspect >= cfg["gully_min_aspect"]:
             gullies.append(rec); gmask |= m
         elif depth.max() >= max(cfg["collapse_min_depth"], cfg["collapse_k"] * thr) and aspect < cfg["gully_min_aspect"]:
+            if border_dist is not None and float(border_dist[m].min()) * cell < edge_margin:
+                continue                                   # hugs the plot frame / a coverage gap
             collapses.append(rec); cmask |= m
     gullies.sort(key=lambda g: -g["volume_L"])
     collapses.sort(key=lambda g: -g["volume_L"])
