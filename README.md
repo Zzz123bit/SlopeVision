@@ -1,4 +1,4 @@
-﻿# 坡镜智安 SlopeVision
+# 坡镜智安 SlopeVision
 
 Photos of a lab slope model, taken at several times -> metric 3D -> erosion / deposition / gully / collapse maps -> report.
 
@@ -44,6 +44,10 @@ python test_synth.py                                  # CLI self-test with groun
 ```
 The page ships six example runs: four synthetic scenarios (rain erosion, light rain, reconstruction drift, failed
 calibration) plus two photo runs over the bundled `examples/rendered_close` (VGGT needs a GPU; COLMAP + SGBM is CPU).
+
+The 3D panel colours the point cloud with the **original photo texture** the reconstruction came from, so you are
+looking at the reconstructed scene rather than a height map; a dropdown switches to elevation shading. Plotly is
+shipped inside `web/` instead of being loaded from a CDN, so the page works on a venue with no internet.
 
 ![Web UI](docs/images/web_ui.png)
 

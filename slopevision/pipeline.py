@@ -9,15 +9,16 @@ def prepare_epoch(ep, cfg, baseline_board=None):
     """ep: {name, time_h, points, markers, colors?}. Returns epoch dict with 'board' points and align info."""
     P, info = align.align_to_board(ep["points"], ep["markers"], cfg["markers"])
     col = ep.get("colors")
-    mask_keep = np.ones(len(P), bool)
-    Pc = dem.crop_board(P, cfg)
+    keep = dem.board_mask(P, cfg)                          # keep colours aligned with the cropped cloud
+    Pc = P[keep]
+    colc = np.asarray(col)[keep] if col is not None and len(col) == len(P) else None
     if baseline_board is not None and cfg["icp_refine"]:
         Pc2, icp = align.icp_trimmed(Pc, baseline_board)
         if icp["icp_shift_mm"] < 20:           # refuse suspicious large ICP jumps
             Pc, info = Pc2, {**info, **icp}
         else:
             info["icp_skipped"] = f"shift {icp['icp_shift_mm']:.0f} mm"
-    return {"name": ep["name"], "time_h": ep.get("time_h"), "board": Pc, "align": info}
+    return {"name": ep["name"], "time_h": ep.get("time_h"), "board": Pc, "align": info, "colors": colc}
 
 
 def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
@@ -107,8 +108,15 @@ def save_clouds(prep, frame, out_dir):
     import trimesh
     for i, p in enumerate(prep):
         Ps = dem.to_slope(p["board"], frame)
-        sub = Ps[:: max(1, len(Ps) // 150000)]
-        trimesh.PointCloud(sub).export(os.path.join(out_dir, f"cloud_{i}.ply"))
+        step = max(1, len(Ps) // 150000)
+        sub = Ps[::step]
+        col = p.get("colors")
+        if col is not None and len(col) == len(Ps):
+            sub_col = np.asarray(col)[::step].astype(np.uint8)
+            pc = trimesh.PointCloud(sub, colors=sub_col)   # photo-coloured: the cloud looks like the scene
+        else:
+            pc = trimesh.PointCloud(sub)                   # no colours available, viewer falls back to height
+        pc.export(os.path.join(out_dir, f"cloud_{i}.ply"))
 
 
 def _np(o):

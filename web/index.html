@@ -40,8 +40,13 @@
  <div class="card" id="exbanner" style="display:none"></div>
  <div class="card" id="warn" style="background:#ffe9e9;border-left:5px solid #d33"></div>
  <div class="card"><h3>结果摘要 <span id="risk"></span> <a id="rep" target="_blank" style="font-size:13px">打开完整报告</a></h3><div class="kpi" id="kpi"></div></div>
- <div class="card"><h3>三维点云 (按时相切换) </h3>
+ <div class="card"><h3>三维点云 (按时相切换) <span id="ctip" style="font-size:12px;color:#5a7488;font-weight:400"></span></h3>
   <label>时相 <input type="range" id="tslider" min="0" max="0" value="0" style="width:260px"> <span id="tlabel"></span></label>
+  <label style="margin-left:14px">着色
+    <select id="cmode" onchange="cloud(+$('tslider').value)">
+      <option value="rgb">原图颜色（重建结果）</option>
+      <option value="z">高程</option>
+    </select></label>
   <div id="viewer"></div></div>
  <div class="card"><h3>冲刷 / 堆积 / 冲沟 / 坍塌</h3><div class="row" id="f_feat"></div></div>
  <div class="card"><h3>高程变化与形变速率</h3><div class="row" id="f_chg"></div></div>
@@ -49,7 +54,7 @@
  <div class="card"><h3>冲沟明细</h3><div id="gl"></div></div>
 </div>
 </main>
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="/assets/plotly.min.js"></script>
 <script>
 let JID=null, RES=null, EX=null;
 const $=id=>document.getElementById(id);
@@ -107,18 +112,28 @@ function show(){
   $('gl').innerHTML='<table><tr><th>ID</th><th>长 cm</th><th>宽 cm</th><th>平均深 mm</th><th>最大深 mm</th><th>体积 L</th></tr>'+
    iv.gullies.map(g=>`<tr><td>G${g.id}</td><td>${(g.length_m*100).toFixed(1)}</td><td>${(g.width_m*100).toFixed(1)}</td><td>${g.mean_depth_mm.toFixed(1)}</td><td>${g.max_depth_mm.toFixed(1)}</td><td>${g.volume_L.toFixed(3)}</td></tr>`).join('')+'</table>';
   const s=$('tslider');s.max=RES.clouds.length-1;s.value=s.max;s.oninput=()=>cloud(+s.value);cloud(+s.value)}
+let LASTP=null;
 async function cloud(i){
   $('tlabel').textContent=RES.epochs[i].name;
-  const buf=await (await fetch(F(RES.clouds[i]))).arrayBuffer();const p=parsePly(buf);
-  Plotly.react('viewer',[{type:'scatter3d',mode:'markers',x:p.x,y:p.y,z:p.z,marker:{size:1.6,color:p.z,colorscale:'Viridis',cmin:-0.03,cmax:0.03}}],
+  if(!LASTP||LASTP.i!==i){const buf=await (await fetch(F(RES.clouds[i]))).arrayBuffer();LASTP=Object.assign({i},parsePly(buf));}
+  const p=LASTP,mode=($('cmode')||{}).value||'rgb',mk={size:2};
+  if(mode==='rgb'&&p.c){mk.color=p.c;$('ctip').textContent='按原图颜色着色，即 VGGT/COLMAP 重建出的真实场景';}
+  else if(mode==='rgb'&&!p.c){mk.color=p.z;mk.colorscale='Viridis';mk.cmin=-0.03;mk.cmax=0.03;
+    $('ctip').textContent='该点云未带颜色，退回按高程着色';}
+  else{mk.color=p.z;mk.colorscale='Viridis';mk.cmin=-0.03;mk.cmax=0.03;$('ctip').textContent='按高程着色（蓝高红低）';}
+  Plotly.react('viewer',[{type:'scatter3d',mode:'markers',x:p.x,y:p.y,z:p.z,marker:mk}],
    {margin:{l:0,r:0,t:0,b:0},scene:{aspectmode:'data',zaxis:{range:[-0.15,0.15]}}})}
-function parsePly(buf){ // binary little-endian PLY written by trimesh (float32 xyz [+ uchar rgba])
+function parsePly(buf){ // binary little-endian PLY (float32 xyz [+ uchar rgba])
   const u8=new Uint8Array(buf);const head=new TextDecoder().decode(u8.slice(0,600));
   const n=+head.match(/element vertex (\d+)/)[1];const off=head.indexOf('end_header\n')+11;
-  const props=[...head.slice(0,off).matchAll(/property (\w+) (\w+)/g)];const sz={float:4,double:8,uchar:1,uint8:1,float32:4,float64:8};
-  const stride=props.reduce((a,m)=>a+sz[m[1]],0);const dv=new DataView(buf,off);
-  const x=[],y=[],z=[];const f64=props[0][1].includes('64')||props[0][1]==='double';
+  const props=[...head.slice(0,off).matchAll(/property (\w+) (\w+)/g)];const sz={float:4,double:8,uchar:1,uint8:1,float32:4,float64:8,char:1,short:2,ushort:2,int:4};
+  let pos=0,oR=-1,oG=-1,oB=-1;
+  for(const m of props){const nm=m[2];if(nm==='red')oR=pos;else if(nm==='green')oG=pos;else if(nm==='blue')oB=pos;pos+=(sz[m[1]]||1);}
+  const stride=pos,hasC=oR>=0&&oG>=0&&oB>=0;const dv=new DataView(buf,off);
+  const x=[],y=[],z=[],c=[];const f64=props[0][1].includes('64')||props[0][1]==='double';
   const g=o=>f64?dv.getFloat64(o,true):dv.getFloat32(o,true),w=f64?8:4;
-  for(let i=0;i<n;i+=Math.ceil(n/60000)){const o=i*stride;x.push(g(o));y.push(g(o+w));z.push(g(o+2*w))}
-  return {x,y,z}}
+  const step=Math.max(1,Math.ceil(n/45000));
+  for(let i=0;i<n;i+=step){const o=i*stride;x.push(g(o));y.push(g(o+w));z.push(g(o+2*w));
+    if(hasC)c.push(`rgb(${dv.getUint8(o+oR)},${dv.getUint8(o+oG)},${dv.getUint8(o+oB)})`)}
+  return {x,y,z,c:hasC?c:null}}
 </script></html>

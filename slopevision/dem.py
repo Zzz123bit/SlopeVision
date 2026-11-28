@@ -70,13 +70,16 @@ def setup_frame(P_board, cfg):
     return frame, [0.0, float(W), 0.0, float(L)]
 
 
-def crop_board(P, cfg):
+def board_mask(P, cfg):
     box = cfg["crop_xy"]
     if box is None:
         pts = np.array(list(cfg["markers"].values()), float)
         box = [pts[:, 0].min(), pts[:, 0].max(), pts[:, 1].min(), pts[:, 1].max()]
-    m = (P[:, 0] >= box[0]) & (P[:, 0] <= box[1]) & (P[:, 1] >= box[2]) & (P[:, 1] <= box[3])
-    return P[m]
+    return (P[:, 0] >= box[0]) & (P[:, 0] <= box[1]) & (P[:, 1] >= box[2]) & (P[:, 1] <= box[3])
+
+
+def crop_board(P, cfg):
+    return P[board_mask(P, cfg)]
 
 
 def rasterize(Ps, roi, cell, min_pts, z_gate, stat="median"):

@@ -23,6 +23,16 @@ def index():
     return open(os.path.join(WEB, "index.html"), encoding="utf-8").read()
 
 
+@app.get("/assets/{name}")
+def asset(name: str):
+    """Serve files that sit next to index.html (plotly.min.js), so a demo venue without internet still works."""
+    root = os.path.abspath(WEB)
+    p = os.path.abspath(os.path.join(root, name))
+    if not p.startswith(root + os.sep) or not os.path.isfile(p):
+        raise HTTPException(404, "not found")
+    return FileResponse(p)
+
+
 @app.get("/api/health")
 def health():
     try:
