@@ -97,18 +97,24 @@ def voxel_downsample(pts, cols, voxel):
 
 
 # --------------------------------------------------------------------------- epoch discovery
+def natural_key(name):
+    """Sort dense_2 < dense_10 instead of the lexicographic dense_10 < dense_2 - frames arrive numbered."""
+    return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", name)]
+
+
 def discover(epochs_dir, flat, pattern):
     if flat:
-        files = sorted(glob.glob(os.path.join(epochs_dir, pattern)))
+        files = sorted(glob.glob(os.path.join(epochs_dir, pattern)), key=lambda p: natural_key(os.path.basename(p)))
         if not files:
             raise SystemExit(f"no file matched {pattern!r} under {epochs_dir}")
         return [(os.path.splitext(os.path.basename(f))[0], f) for f in files]
     out = []
-    for name in sorted(os.listdir(epochs_dir)):
+    for name in sorted(os.listdir(epochs_dir), key=natural_key):
         p = os.path.join(epochs_dir, name)
         if not os.path.isdir(p):
             continue
-        cand = sorted([f for f in glob.glob(os.path.join(p, "*")) if f.lower().endswith(POINT_SUFFIXES)])
+        cand = sorted([f for f in glob.glob(os.path.join(p, "*")) if f.lower().endswith(POINT_SUFFIXES)],
+                      key=lambda f: natural_key(os.path.basename(f)))
         if not cand:
             continue
         if len(cand) > 1:                                  # merge everything in the folder
@@ -173,6 +179,11 @@ def main():
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
+    stale = [f for f in glob.glob(os.path.join(args.out, "*.npz"))]
+    for f in stale:
+        os.remove(f)
+    if stale:
+        print(f"cleared {len(stale)} stale epoch file(s) from {args.out}")
     epochs = discover(args.epochs, args.flat, args.pattern)
     print(f"found {len(epochs)} epochs")
 
@@ -191,7 +202,10 @@ def main():
     anchor = {str(i): [float(x), float(y), z_ref] for i, (x, y) in enumerate(
         [(lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1])])}
     cfg = {"cell": args.cell, "marker_size": 0.0, "roi_margin": args.roi_margin,
-           "z_gate": args.z_gate, "plane_gate": args.plane_gate, "min_thr": args.min_thr}
+           "z_gate": args.z_gate, "plane_gate": args.plane_gate, "min_thr": args.min_thr,
+           # the anchor only defines the metric frame; the survey footprint is not a rectangle
+           # aligned with it, so let the ROI come from the data (auto percentiles) instead.
+           "roi_from_markers": False}
     layout = {"markers": anchor, "config": cfg}
     with open(os.path.join(args.out, "layout.json"), "w", encoding="utf-8") as f:
         json.dump(layout, f, ensure_ascii=False, indent=1)
