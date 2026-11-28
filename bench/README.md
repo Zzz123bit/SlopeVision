@@ -96,3 +96,24 @@ bench/runs/<name>/
 - 体积真值只应积分**分析范围内**（标志点围成的 ROI）的部分，否则会被多算 —— `bench/truth/rendered_close.json` 就是按 ROI 积分的；
 - 合成基线里 `make_epoch` 自带 1.5 mm 点噪声、3 mm 重采样，所以那条基线是分析误差的**下限**，不是零；
 - `--synth` 不覆盖重建误差；真实数据上 VGGT 与 COLMAP 的差距，才是这个基准最想显出来的东西。
+
+## 6. 用公开点云数据（跳过重建与标定）
+
+`bench/from_sfm_clouds.py` 把**已经配准好、带地理参考的稠密点云**打包成流水线认的每期 `.npz`，这样没有原始照片、没有 ArUco 板也能把整套分析跑通。
+
+公开数据里最对口的是 TU Dresden 的跨尺度数据集（[OPARA-1038](https://doi.org/10.25532/OPARA-1038)，CC BY 4.0，对应 [ESSD 18, 1275–1286](https://essd.copernicus.org/articles/18/1275/2026/)）：plot scale 里有人工降雨期间的原始影像、GCP 坐标、**泥沙输移时间序列**，以及处理好的稠密点云与 M3C2 变化检测结果。全库 3.86 TB，先用样例包 `00_B_sample_plot.7z`（3.08 GB）。
+
+```bash
+# 每期一个子文件夹（或用 --flat --pattern "*.ply"）
+python bench/from_sfm_clouds.py --epochs <数据目录> --out bench/runs/field \
+  --times 0,0.5,1,1.5 --cell 0.005 --voxel 0.002 --run
+```
+
+它做的事：以**首期点云包围盒的四个角**作为恒等锚点，同时写进 `layout.json` 和每期的 `markers`，于是 Umeyama 解出单位变换、ROI 自动等于整个测区。因此它验证的是**分析链**（坡面坐标系、DEM、稳定区配准、变化检测、冲沟/坍塌、报告），**不验证 VGGT 与标志板标定**——这两块仍然只能靠自己的照片。
+
+注意：
+
+- 各期点云必须**在同一个坐标系里**（地理参考或已配准），否则恒等锚点会把错位当形变；
+- 支持 `.ply` / `.txt` / `.xyz` / `.csv` / `.asc`；`.las`、`.laz`、`.e57` 需要先导出成 `.ply`（CloudCompare 或 laspy/pye57），脚本会直接提示；
+- `--cell` 建议按点密度调，野外小区用 0.01 更稳；`--z-gate`、`--plane-gate` 在坡面粗糙时可放大；
+- 自测：拿一份 4 期点云跑一遍，结果应与原始流程一致（本项目实测 2.673 L / 25.9 mm / 3 冲沟 / 1 坍塌）。
