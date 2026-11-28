@@ -53,6 +53,9 @@ def detect_features(d, ero, cfg, thr, valid=None):
     gullies, collapses = [], []
     gmask, cmask = np.zeros_like(ero), np.zeros_like(ero)
     edge_margin = float(cfg.get("collapse_edge_margin", 0.0) or 0.0)
+    contrast_floor = float(cfg.get("collapse_min_contrast", 0.0) or 0.0)
+    ring_k = float(cfg.get("collapse_ring_k", 0.0) or 0.0)
+    ring_m = float(cfg.get("collapse_ring_width", 0.03) or 0.03)
     border_dist = None
     if edge_margin > 0 and valid is not None:
         border_dist = ndi.distance_transform_edt(valid)          # cells -> distance to nearest invalid cell
@@ -81,6 +84,20 @@ def detect_features(d, ero, cfg, thr, valid=None):
         elif depth.max() >= max(cfg["collapse_min_depth"], cfg["collapse_k"] * thr) and aspect < cfg["gully_min_aspect"]:
             if border_dist is not None and float(border_dist[m].min()) * cell < edge_margin:
                 continue                                   # hugs the plot frame / a coverage gap
+            if contrast_floor > 0 or ring_k > 0:
+                # a real collapse is a local depression: distinctly deeper than a quiet ring around it.
+                # rough ground next to a frame is deep and compact too, but its ring is just as rough.
+                pad = max(2, int(round(ring_m / cell)))
+                ring = ndi.binary_dilation(m, iterations=pad) & ~m
+                if valid is not None:
+                    ring &= valid
+                if ring.sum() < 20:
+                    continue
+                bg = float(np.median(d[ring]))
+                bg_noise = 1.4826 * float(np.median(np.abs(d[ring] - bg)))
+                contrast = bg - float(d[m].mean())
+                if contrast < max(contrast_floor, ring_k * bg_noise):
+                    continue
             collapses.append(rec); cmask |= m
     gullies.sort(key=lambda g: -g["volume_L"])
     collapses.sort(key=lambda g: -g["volume_L"])
