@@ -61,7 +61,10 @@ slope and a protected cover on the right half:
   <img src="docs/images/timeline.png" width="52%">
 </p>
 
-Every run writes `report.html` next to its figures and `results.json`:
+Every run writes `report.html` next to its figures and `results.json`. The report opens with two interactive
+panels - the photo-textured reconstruction with an epoch slider, and the same surface coloured by elevation
+change with the detected gullies and collapses marked - then the static maps. Plotly is embedded, so the
+report stays one self-contained file (~8 MB) that works offline; WebGL is needed to see the 3D panels.
 
 ![Report](docs/images/report_overview.png)
 
