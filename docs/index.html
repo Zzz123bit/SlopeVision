@@ -122,6 +122,29 @@
           </div>
         </article>
       </div>
+      <h3 class="result-title">其他任务结果图</h3>
+      <ul class="result-grid">
+        <li><a href="images/light-erosion.png" aria-label="查看小雨轻微冲刷高清图">
+          <img src="images/light-erosion.webp" alt="" width="840" height="476" loading="lazy" decoding="async">
+          <span>小雨轻微冲刷</span>
+        </a></li>
+        <li><a href="images/drift-correction.png" aria-label="查看重建漂移校正高清图">
+          <img src="images/drift-correction.webp" alt="" width="840" height="476" loading="lazy" decoding="async">
+          <span>重建漂移校正</span>
+        </a></li>
+        <li><a href="images/calibration-confidence.png" aria-label="查看标定失败诊断高清图">
+          <img src="images/calibration-confidence.webp" alt="" width="840" height="476" loading="lazy" decoding="async">
+          <span>标定失败诊断</span>
+        </a></li>
+        <li><a href="images/photos-vggt.png" aria-label="查看 VGGT 照片重建高清图">
+          <img src="images/photos-vggt.webp" alt="" width="840" height="476" loading="lazy" decoding="async">
+          <span>VGGT 渲染照片重建</span>
+        </a></li>
+        <li><a href="images/photos-colmap-sgbm.png" aria-label="查看 COLMAP + SGBM 照片重建高清图">
+          <img src="images/photos-colmap-sgbm.webp" alt="" width="840" height="476" loading="lazy" decoding="async">
+          <span>COLMAP + SGBM 渲染照片重建</span>
+        </a></li>
+      </ul>
     </section>
 
     <section class="method-section" id="method" aria-labelledby="method-title">
@@ -163,21 +186,29 @@
           <table aria-describedby="bench-note">
             <caption>渲染照片基准 · 两时相</caption>
             <thead>
-              <tr><th scope="col">重建后端</th><th scope="col">冲刷量偏差</th><th scope="col">测点深度 RMSE</th><th scope="col">平均 DEM 覆盖</th></tr>
+              <tr><th scope="col">重建后端</th><th scope="col">冲刷量偏差</th><th scope="col">测点深度 RMSE</th><th scope="col">两期共同覆盖</th></tr>
             </thead>
             <tbody>
               <tr><th scope="row">VGGT</th><td>−91.3%</td><td>7.49 mm</td><td>100%</td></tr>
-              <tr><th scope="row">COLMAP + SGBM</th><td>−47.8%</td><td>3.15 mm</td><td>40.8%</td></tr>
+              <tr><th scope="row">COLMAP + SGBM</th><td>−47.8%</td><td>3.15 mm</td><td>37.0%</td></tr>
             </tbody>
           </table>
-          <p id="bench-note">数据来自仓库已记录的基准。两个后端的覆盖范围和有效测点不同，VGGT 在该样例中明显低估浅层冲刷。</p>
+          <p id="bench-note">VGGT 与 COLMAP + SGBM 的 RMSE 分别来自 18 个和 9 个有效测点。VGGT 在该样例中明显低估浅层冲刷。</p>
         </div>
         <div class="validation-aside">
-          <h3>真实土箱精度验证待完成</h3>
-          <p>下一步用无变化复拍估计测量噪声，以已知体积的凹坑和独立深度测点检验误差，再用同范围同时间段的集沙数据校核净流失量。</p>
-          <a class="text-link" href="https://github.com/Zzz123bit/SlopeVision/tree/main/bench">查看验证方法 <span aria-hidden="true">↗</span></a>
+          <h3>真实照片端到端验证待完成</h3>
+          <p>已在真实土箱激光地形上复现差分。下一步采集带控制点的多时相照片，用已知体积的凹坑和独立深度测点检验误差。</p>
+          <a class="text-link" href="https://github.com/Zzz123bit/SlopeVision/blob/main/docs/%E7%9C%9F%E5%AE%9E%E5%9C%9F%E7%AE%B1%E6%95%B0%E6%8D%AE.md">查看数据与验证方法 <span aria-hidden="true">↗</span></a>
         </div>
       </div>
+      <figure class="erosion-figure real-soilbox">
+        <img src="images/walnut-run1.webp" width="1740" height="1151" loading="lazy" decoding="async"
+             alt="USDA Walnut Gulch 真土箱的两期激光高程差。上图保留原始差分，下图减去全区中位数，两图使用同一色标。">
+        <figcaption>
+          <p>真实土箱激光地形 · 已用降雨前后两期扫描验证差分流程</p>
+          <a class="text-link" href="https://doi.org/10.5281/zenodo.11478054">公开数据（CC BY 4.0） <span aria-hidden="true">↗</span></a>
+        </figcaption>
+      </figure>
     </section>
 
     <section class="run-section" aria-labelledby="run-title">

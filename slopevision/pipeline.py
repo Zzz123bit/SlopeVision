@@ -64,8 +64,7 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
         c["stable_mask"] = regs[i].get("stable_mask") if regs[i] else None
         dt = (prep[i]["time_h"] - prep[0]["time_h"]) if prep[i]["time_h"] is not None and prep[0]["time_h"] is not None else None
         c["risk"], c["risk_reasons"] = change.risk_level(c, dt)
-        cov = [float(100 * (~np.isnan(d)).mean()) for d in (dems[0], dems[i])]
-        c["confidence"] = change.assess_confidence(c, prep[0]["align"], prep[i]["align"], regs[i], cov[0], cov[1], cfg)
+        c["confidence"] = change.assess_confidence(c, prep[0]["align"], prep[i]["align"], regs[i], cfg)
         if c["confidence"]["level"] == "LOW" and c["risk"] == "LOW":
             c["risk"] = "UNRELIABLE"          # never report an all-clear we cannot stand behind
             c["risk_reasons"] = ["measurement not trustworthy, see warnings"] + c["risk_reasons"]
@@ -95,7 +94,7 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
 
 def summarise(c, n0, n1, dt):
     keys = ["erosion_vol_L", "deposition_vol_L", "net_loss_L", "erosion_area_m2", "deposition_area_m2",
-            "max_depth_mm", "mean_depth_mm", "noise_mm", "thr_mm", "valid_area_m2"]
+            "max_depth_mm", "mean_depth_mm", "noise_mm", "thr_mm", "valid_area_m2", "common_coverage_pct"]
     s = {"from": n0, "to": n1, "dt_h": dt, **{k: c[k] for k in keys}}
     s["gullies"], s["collapses"] = c["gullies"], c["collapses"]
     s["zones"], s["risk"], s["risk_reasons"] = c["zones"], c["risk"], c["risk_reasons"]

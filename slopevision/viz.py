@@ -196,7 +196,8 @@ def write_report(res, out_dir):
     figs = res["figures"]
     rows = "".join(
         f"<tr><td>{html.escape(i['to'])}</td><td>{i['erosion_vol_L']:.2f}</td><td>{i['deposition_vol_L']:.2f}</td>"
-        f"<td>{i['max_depth_mm']:.1f}</td><td>{i['n_gullies']}</td><td>{i['n_collapses']}</td><td class='{i['risk']}'>{i['risk']}</td></tr>"
+        f"<td>{i['max_depth_mm']:.1f}</td><td>{i['common_coverage_pct']:.1f}%</td>"
+        f"<td>{i['n_gullies']}</td><td>{i['n_collapses']}</td><td class='{i['risk']}'>{i['risk']}</td></tr>"
         for i in res["intervals"])
     gl = "".join(f"<tr><td>G{g['id']}</td><td>{g['length_m']*100:.1f}</td><td>{g['width_m']*100:.1f}</td><td>{g['mean_depth_mm']:.1f}</td>"
                  f"<td>{g['max_depth_mm']:.1f}</td><td>{g['volume_L']:.3f}</td><td>({g['centroid_m'][0]:.2f}, {g['centroid_m'][1]:.2f})</td></tr>"
@@ -275,8 +276,9 @@ td,th{{border:1px solid #bbb;padding:4px 10px;font-size:13px}}th{{background:#ee
 <h2>Key quantities (vs baseline)</h2><table>
 <tr><th>Erosion volume</th><td>{iv['erosion_vol_L']:.2f} L</td><th>Deposition volume</th><td>{iv['deposition_vol_L']:.2f} L</td></tr>
 <tr><th>Mean / max incision</th><td>{iv['mean_depth_mm']:.1f} / {iv['max_depth_mm']:.1f} mm</td><th>Net soil loss</th><td>{iv['net_loss_L']:.2f} L</td></tr>
-<tr><th>Eroded area</th><td>{iv['erosion_area_m2']:.3f} m²</td><th>Detection threshold</th><td>{iv['thr_mm']:.1f} mm (noise σ={iv['noise_mm']:.1f} mm)</td></tr></table>
-<h2>All epochs</h2><table><tr><th>Epoch</th><th>Erosion L</th><th>Deposition L</th><th>Max depth mm</th><th>Gullies</th><th>Collapses</th><th>Risk</th></tr>{rows}</table>
+<tr><th>Eroded area</th><td>{iv['erosion_area_m2']:.3f} m²</td><th>Detection threshold</th><td>{iv['thr_mm']:.1f} mm (noise σ={iv['noise_mm']:.1f} mm)</td></tr>
+<tr><th>Comparable area</th><td>{iv['valid_area_m2']:.3f} m²</td><th>DEM overlap</th><td>{iv['common_coverage_pct']:.1f}% of the analysis grid</td></tr></table>
+<h2>All epochs</h2><table><tr><th>Epoch</th><th>Erosion L</th><th>Deposition L</th><th>Max depth mm</th><th>DEM overlap</th><th>Gullies</th><th>Collapses</th><th>Risk</th></tr>{rows}</table>
 {v3_body}
 {sect('Erosion / deposition regions, gullies and collapses', *figs['features'])}
 {sect('Elevation change maps', *figs['change'])}

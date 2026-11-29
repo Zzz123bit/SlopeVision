@@ -288,6 +288,31 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
 .text-link:hover { color: #0c3c25; text-decoration-thickness: 2px; }
 .demo-content .text-link { margin-top: auto; padding-top: 13px; }
 
+.result-title { margin-top: 31px; font-size: 20px; }
+.result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 11px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.result-grid a {
+  display: block;
+  overflow: hidden;
+  height: 100%;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.result-grid a:hover { border-color: #7d9a83; text-decoration: underline; }
+.result-grid img { width: 100%; height: auto; border-bottom: 1px solid var(--rule); }
+.result-grid span { display: block; padding: 8px 12px; }
+
 .method-section { border-block: 1px solid var(--rule); background: #edf1e8; }
 .method-grid {
   display: grid;
@@ -341,6 +366,7 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
 .validation-aside { padding: 17px 19px; background: #edf1e8; }
 .validation-aside h3 { font-size: 18px; }
 .validation-aside p { margin-block: 7px 13px; color: var(--muted); font-size: 14px; }
+.real-soilbox { margin-top: 22px; }
 
 .run-section { background: var(--forest); color: var(--on-forest); }
 .run-inner { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-block: 35px; }
@@ -389,6 +415,7 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
   .erosion-section { padding-top: 25px; }
   .erosion-figure figcaption { padding-inline: 13px; }
   .demo-grid { grid-template-columns: 1fr; gap: 12px; }
+  .result-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .demo-content { padding: 14px 15px; }
   .method-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: 20px 14px; }
   .validation-grid { grid-template-columns: 1fr; gap: 12px; }
@@ -397,6 +424,7 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
   .footer { gap: 4px; }
 }
 @media (max-width: 380px) {
+  .result-grid { grid-template-columns: 1fr; }
   .topbar { flex-wrap: wrap; padding-block: 10px; }
   .topbar nav { justify-content: space-between; flex-basis: 100%; }
   .figure-heading, .figure-legend { padding-inline: 11px; }

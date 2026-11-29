@@ -12,10 +12,11 @@ def robust_noise(diff):
     return float(1.4826 * np.median(np.abs(v - np.median(v))))
 
 
-def compare(dem0, dem1, cfg):
+def compare(dem0, dem1, cfg, *, remove_global_offset=True):
     cell = cfg["cell"]
     diff = dem1 - dem0                       # negative = surface lowered (erosion)
-    diff = diff - np.nanmedian(diff)         # remove residual global offset
+    if remove_global_offset and np.any(np.isfinite(diff)):
+        diff = diff - np.nanmedian(diff)     # remove residual global offset
     sigma = robust_noise(diff)
     thr = max(cfg["k_sigma"] * sigma, cfg["min_thr"])
     valid = ~np.isnan(diff)
@@ -26,6 +27,7 @@ def compare(dem0, dem1, cfg):
     a = cell ** 2
     out = {
         "diff": diff, "valid": valid, "ero": ero, "dep": dep,
+        "common_coverage_pct": float(100 * valid.mean()) if valid.size else 0.0,
         "noise_mm": sigma * 1000, "thr_mm": thr * 1000,
         "erosion_vol_L": float(-d[ero].sum() * a * 1000),
         "deposition_vol_L": float(d[dep].sum() * a * 1000),
@@ -131,11 +133,11 @@ def zone_stats(cmp, cfg, roi):
     return res
 
 
-def assess_confidence(cmp, align0, align1, reg1, cov0, cov1, cfg):
+def assess_confidence(cmp, align0, align1, reg1, cfg):
     """Can this interval's 'no change' be believed? Uses evidence independent of the DoD itself.
     The stable-zone noise is NOT used as proof of precision: a reconstruction that over-smooths the surface also has
     tiny stable-zone noise (measured: 0.25 mm noise while a 12 mm collapse was missed entirely).
-    Marker-alignment RMSE is the only independent accuracy measure available, so it sets the trusted floor."""
+    Marker-alignment RMSE is a fitted residual used to set a conservative reporting floor."""
     warn = []
     rm = max(a.get("rmse_mm", 0.0) for a in (align0, align1))
     floor = max(cmp["thr_mm"], rm)
@@ -145,9 +147,9 @@ def assess_confidence(cmp, align0, align1, reg1, cov0, cov1, cfg):
     n = min(align0.get("n_markers", 0), align1.get("n_markers", 0))
     if n < 4:
         warn.append(f"only {n} markers used for scale/alignment (need >= 4 for a redundant fit)")
-    cov = min(cov0, cov1)
+    cov = cmp["common_coverage_pct"]
     if cov < 70:
-        warn.append(f"DEM coverage only {cov:.0f}% (holes, occlusion or too few photos)")
+        warn.append(f"DEM overlap only {cov:.0f}% of the analysis grid (holes, occlusion or too few photos)")
     if reg1 and reg1.get("skipped"):
         warn.append("stable-zone registration skipped: " + reg1["skipped"])
     return {"level": "LOW" if warn else "OK", "warnings": warn, "trusted_floor_mm": float(floor)}
