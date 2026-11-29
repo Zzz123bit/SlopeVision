@@ -33,7 +33,7 @@
           <h1 id="hero-title">边坡冲刷<br><em>三维监测</em></h1>
           <p class="hero-summary">把不同时间拍摄的坡面照片重建到同一物理尺度，量化冲刷深度、面积与体积，在三维报告中回看冲沟、坍塌和堆积的演化。</p>
           <div class="hero-actions">
-            <a class="button button-bright" href="report-standard.html">打开三维演示 <span aria-hidden="true">↗</span></a>
+            <a class="button button-bright" href="demo-standard.html">打开三维演示 <span aria-hidden="true">↗</span></a>
             <a class="button button-quiet" href="#validation">查看验证进展 <span aria-hidden="true">↓</span></a>
           </div>
         </div>
@@ -96,7 +96,7 @@
             <p class="sample-type">合成地形</p>
             <h3>标准三维报告</h3>
             <p>拖动时间滑块，对比四个时相的坡面，定位冲沟、坍塌，并查看左右防护分区的冲刷量。</p>
-            <a class="text-link" href="report-standard.html" aria-label="打开标准三维报告">打开报告 <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="demo-standard.html" aria-label="打开标准三维报告">打开报告 <span aria-hidden="true">↗</span></a>
           </div>
         </article>
         <article class="demo-card">
@@ -107,7 +107,7 @@
             <p class="sample-type">渲染照片 · 每期 6 张</p>
             <h3>VGGT 照片重建</h3>
             <p>从两期渲染照片重建带纹理的三维坡面，查看 ArUco 标定区域和浅层冲刷在重建中的偏差。</p>
-            <a class="text-link" href="report-photos.html" aria-label="打开 VGGT 照片重建报告">打开报告 <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="demo-photos.html" aria-label="打开 VGGT 照片重建报告">打开报告 <span aria-hidden="true">↗</span></a>
           </div>
         </article>
         <article class="demo-card">
@@ -118,7 +118,7 @@
             <p class="sample-type">渲染照片 · COLMAP + SGBM</p>
             <h3>SlopeWatch 图像分割</h3>
             <p>查看两期渲染照片的分割、共同覆盖区域和各类区域的冲刷与堆积体积。实拍坡面的分类精度仍待验证。</p>
-            <a class="text-link" href="report-slopewatch.html" aria-label="打开 SlopeWatch 分割报告">打开报告 <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="demo-slopewatch.html" aria-label="打开 SlopeWatch 分割报告">打开报告 <span aria-hidden="true">↗</span></a>
           </div>
         </article>
         <article class="demo-card">
@@ -129,7 +129,7 @@
             <p class="sample-type">合成地形 · 静态图表</p>
             <h3>静态图表报告</h3>
             <p>浏览二维冲淤分区、坡面剖面和体积演化曲线。适合移动端快速预览和现场打印。</p>
-            <a class="text-link" href="report-flat.html" aria-label="打开静态图表报告">打开报告 <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="demo-flat.html" aria-label="打开静态图表报告">打开报告 <span aria-hidden="true">↗</span></a>
           </div>
         </article>
       </div>
@@ -232,6 +232,14 @@
           <a class="button button-bright" href="https://github.com/Zzz123bit/SlopeVision#readme">查看项目说明 <span aria-hidden="true">↗</span></a>
           <a class="button button-quiet" href="https://github.com/Zzz123bit/SlopeVision/blob/main/docs/%E6%95%B0%E6%8D%AE%E9%87%87%E9%9B%86%E8%A7%84%E8%8C%83.md">数据采集规范 <span aria-hidden="true">↗</span></a>
         </div>
+      </div>
+      <div class="wrap run-cmd">
+        <pre><code>python -m pip install -r requirements.txt
+python -m uvicorn slopevision.api:app --port 8000</code></pre>
+        <p class="run-hint">
+          打开 <b>http://127.0.0.1:8000</b>，点「浏览…」选择会话目录，页面会先列出每个时相的照片数与时相时刻；
+          也可以直接用 <code>?root=&lt;目录&gt;</code> 带路径打开。合成样例不需要 GPU，照片重建可选 VGGT（需 GPU）或 COLMAP + SGBM（纯 CPU）。
+        </p>
       </div>
     </section>
   </div>

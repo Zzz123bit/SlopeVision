@@ -437,3 +437,20 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* 本机运行：命令块 */
+.run-cmd { padding-bottom: 38px; }
+.run-cmd pre {
+  margin: 0 0 10px;
+  background: #0e1f17;
+  color: #d9f2c8;
+  border: 1px solid #2c4436;
+  border-radius: 10px;
+  padding: 14px 16px;
+  overflow: auto;
+  font: 13px/1.75 Consolas, "Cascadia Mono", monospace;
+}
+.run-cmd pre code { font: inherit; }
+.run-hint { margin: 0; color: #c8dccf; font-size: 14px; line-height: 1.7; }
+.run-hint b { color: #fff; font-weight: 700; }
+.run-hint code { background: #22392d; color: #dff5cf; padding: 1px 6px; border-radius: 4px; }

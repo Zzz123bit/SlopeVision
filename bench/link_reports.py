@@ -43,7 +43,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default="docs", help="folder holding the published report html files")
     ap.add_argument("--target", default="index.html#demos", help="href of the collection page")
-    ap.add_argument("--pattern", default="report-*.html")
+    ap.add_argument("--pattern", default="demo-*.html")
     args = ap.parse_args()
     changed = 0
     for p in sorted(glob.glob(os.path.join(args.dir, args.pattern))):
