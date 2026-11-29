@@ -1,8 +1,10 @@
 # 坡镜智安 SlopeVision
 
-坡镜智安是面向室内土箱降雨试验的视觉量测原型，把同一坡面的多时相照片转换为米制三维模型，量化冲刷、堆积、冲沟和局部坍塌。采集时在土箱边框固定 ArUco 标志，处理后可在浏览器查看三维变化、分区指标和测量可信度。
+坡镜智安是面向室内土箱降雨试验的视觉量测原型。它将多时相照片重建为米制三维坡面，用高程差测量冲刷与堆积，并在浏览器中展示冲沟、局部坍塌和测量可信度。启用 SlopeWatch 分割后，报告还会显示各识别区域的面积与冲淤体积。
 
-**[打开在线演示首页](https://zzz123bit.github.io/SlopeVision/)** · **[查看标准三维报告](https://zzz123bit.github.io/SlopeVision/report-standard.html)** · **[查看照片重建报告](https://zzz123bit.github.io/SlopeVision/report-photos.html)** · **[查看验证方法与结果](#验证进展)**
+**[在线演示](https://zzz123bit.github.io/SlopeVision/)** · **[SlopeWatch 分割报告](https://zzz123bit.github.io/SlopeVision/report-slopewatch.html)** · [本地运行](#本地运行) · [验证进展](#验证进展)
+
+[![两期渲染土箱照片的高程变化图和 SlopeWatch 分割图](docs/images/demo-slopewatch.png)](https://zzz123bit.github.io/SlopeVision/report-slopewatch.html)
 
 ## 在线演示
 
@@ -23,7 +25,8 @@
 
 1. **恢复物理尺度**。在固定边框上布设 8 个已知坐标的 ArUco 标志。逐期重建点云，用标志中心求解相似变换，将各期统一到标志板的物理坐标系，再用截尾 ICP 微调。 [重建](slopevision/recon.py) · [标定与对齐](slopevision/align.py)
 2. **测量多时相变化**。拟合坡面坐标系并生成默认 5 mm 高程网格（DEM），用稳定区约束修正漂移。按稳健噪声阈值筛选高程差，积分得到冲刷和堆积体积。 [高程网格](slopevision/dem.py) · [稳定区配准](slopevision/register.py) · [高程差分析](slopevision/change.py)
-3. **报告变化与可信度**。用几何规则识别冲沟与局部坍塌，汇总不同防护分区的指标。输出包含三维表面、高程变化、时序曲线和可信度提示的单文件 HTML，并保存配套图表和 `results.json`。 [特征分析](slopevision/semantic.py) · [报告生成](slopevision/viz.py) · [报告版面](docs/images/report_overview.png)
+3. **识别坡面特征**。用几何规则提取冲沟和局部坍塌候选。可选的 SlopeWatch 模型将多视角图像分割投影到同一高程网格，按视觉类别统计面积和冲淤量。 [几何特征](slopevision/semantic.py) · [启用照片分割](#slopewatch-照片分割)
+4. **报告变化与可信度**。输出包含三维表面、高程变化、时序曲线和可信度提示的单文件 HTML，并保存配套图表和 `results.json`。 [报告生成](slopevision/viz.py) · [报告版面](docs/images/report_overview.png)
 
 ![从多期拍摄、标志板标定到冲刷巡检报告的技术框架](docs/images/framework.png)
 
