@@ -258,7 +258,7 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
   font-size: 14px;
 }
 
-.demo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px; }
+.demo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; }
 .demo-card {
   display: flex;
   flex-direction: column;
@@ -269,6 +269,7 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
 }
 .demo-image { border-bottom: 1px solid var(--rule); background: #fff; }
 .demo-image img { width: 100%; height: auto; aspect-ratio: 2.08; object-fit: cover; }
+.demo-segmentation img { object-fit: contain; }
 .demo-flat img { object-position: center 8%; }
 .demo-content { display: flex; flex: 1; flex-direction: column; align-items: start; padding: 19px 19px 18px; }
 .sample-type { color: var(--green); font-size: 12px; font-weight: 700; }

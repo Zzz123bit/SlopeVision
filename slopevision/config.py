@@ -32,6 +32,7 @@ DEFAULT_CONFIG = {
     "drift_degree": 3,            # polynomial degree for nonrigid mode
     "stable_boxes": None,         # optional operator-chosen stable zones [[fx0,fx1,fy0,fy1],...] (fractions of ROI)
     "external_mask": None,        # optional PNG class mask on the DEM grid (e.g. from SAM) replacing geometric classes
+    "segmentation_model": None,   # optional local SlopeWatch ONNX model for photo reconstruction
 }
 
 

@@ -1,7 +1,7 @@
 """End-to-end: epochs (point clouds + markers) -> aligned DEMs -> change maps -> metrics -> report."""
 import json, os
 import numpy as np
-from . import align, dem, change, viz, register, semantic
+from . import align, dem, change, viz, register, semantic, visual_semantic
 from .config import make_config
 
 
@@ -18,7 +18,15 @@ def prepare_epoch(ep, cfg, baseline_board=None):
             Pc, info = Pc2, {**info, **icp}
         else:
             info["icp_skipped"] = f"shift {icp['icp_shift_mm']:.0f} mm"
-    return {"name": ep["name"], "time_h": ep.get("time_h"), "board": Pc, "align": info, "colors": colc}
+    prepared = {"name": ep["name"], "time_h": ep.get("time_h"), "board": Pc, "align": info, "colors": colc}
+    if "visual_labels" in ep or "visual_views" in ep:
+        labels, views = np.asarray(ep.get("visual_labels")), np.asarray(ep.get("visual_views"))
+        if (labels.shape != (len(P),) or views.shape != (len(P),) or labels.dtype != np.uint8
+                or not np.issubdtype(views.dtype, np.integer) or np.any(views < 0)
+                or not np.isin(labels, list(visual_semantic.CLASSES)).all()):
+            raise ValueError(f"{ep['name']}: each point must have a valid visual class ID and camera view ID")
+        prepared.update(visual_labels=labels[keep], visual_views=views[keep])
+    return prepared
 
 
 def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
@@ -36,19 +44,28 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
         prep.append(prepare_epoch(ep, cfg, baseline_board=prep[0]["board"]))
     frame, roi = dem.setup_frame(prep[0]["board"], cfg)
     cfg["roi_final"] = roi
-    dems = []
+    dems, visual_grids = [], []
     for p in prep:
         say(f"building DEM {p['name']}")
-        dems.append(dem.rasterize(dem.to_slope(p["board"], frame), roi, cfg["cell"], cfg["min_pts"], cfg["z_gate"],
-                                  cfg.get("dem_stat", "median")))
+        points = dem.to_slope(p["board"], frame)
+        elevation = dem.rasterize(points, roi, cfg["cell"], cfg["min_pts"], cfg["z_gate"], cfg.get("dem_stat", "median"))
+        dems.append(elevation)
+        visual = None
+        if "visual_labels" in p:
+            say(f"projecting SlopeWatch labels {p['name']}")
+            visual = visual_semantic.rasterize(points, p["visual_labels"], p["visual_views"], elevation, roi, cfg)
+        visual_grids.append(visual)
     # stage 2 registration: stable-zone constrained, non-rigid drift correction against the baseline DEM
     regs = [None]
     for i in range(1, len(dems)):
         say(f"stable-zone registration epoch {i}")
         dems[i], rinfo = register.refine(dems[0], dems[i], cfg, roi)
         regs.append(rinfo)
-    np.savez_compressed(os.path.join(out_dir, "dems.npz"), dems=np.stack(dems), origin=frame["origin"], R=frame["R"],
-                        roi=np.array(roi), cell=cfg["cell"])
+    arrays = {"dems": np.stack(dems), "origin": frame["origin"], "R": frame["R"], "roi": np.array(roi), "cell": cfg["cell"]}
+    if any(grid is not None for grid in visual_grids):
+        missing = np.full(dems[0].shape, visual_semantic.UNKNOWN, dtype=np.uint8)
+        arrays["visual_labels"] = np.stack([missing if grid is None else grid for grid in visual_grids])
+    np.savez_compressed(os.path.join(out_dir, "dems.npz"), **arrays)
     results = {"config": {k: v for k, v in cfg.items() if k != "markers"}, "roi_m": roi, "epochs": [], "intervals": []}
     cmps = []
     for i, p in enumerate(prep):
@@ -61,6 +78,9 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
         c["zones"] = change.zone_stats(c, cfg, roi)
         c["labels"] = semantic.build_labels(c, cfg)
         c["fusion"] = semantic.fuse(c, c["labels"], cfg)
+        if visual_grids[i] is not None:
+            c["visual_labels"] = np.where(c["valid"], visual_grids[i], np.uint8(visual_semantic.UNKNOWN))
+            c["visual_segmentation"] = visual_semantic.summarize(c, c["visual_labels"], cfg["cell"])
         c["stable_mask"] = regs[i].get("stable_mask") if regs[i] else None
         dt = (prep[i]["time_h"] - prep[0]["time_h"]) if prep[i]["time_h"] is not None and prep[0]["time_h"] is not None else None
         c["risk"], c["risk_reasons"] = change.risk_level(c, dt)
@@ -100,6 +120,8 @@ def summarise(c, n0, n1, dt):
     s["zones"], s["risk"], s["risk_reasons"] = c["zones"], c["risk"], c["risk_reasons"]
     s["fusion"], s["confidence"] = c["fusion"], c["confidence"]
     s["n_gullies"], s["n_collapses"] = len(c["gullies"]), len(c["collapses"])
+    if "visual_segmentation" in c:
+        s["visual_segmentation"] = c["visual_segmentation"]
     return s
 
 

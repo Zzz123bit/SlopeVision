@@ -5,7 +5,21 @@ import matplotlib
 from .dem import to_slope
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.colors import TwoSlopeNorm
+from matplotlib.colors import TwoSlopeNorm, to_rgb
+from matplotlib.patches import Patch
+
+from .visual_semantic import CLASSES as VISUAL_CLASSES
+
+
+_VISUAL_STYLE = {
+    0: ("Other", "#e4dfd2"),
+    1: ("Gully candidate", "#2474a7"),
+    2: ("Collapse candidate", "#b55124"),
+    3: ("Protection", "#1f855f"),
+    4: ("Unprotected reference", "#896ab1"),
+    255: ("Unclassified", "#a5a8ab"),
+}
+_NO_COMMON_COVERAGE = "#35424a"
 
 
 def _extent(roi):
@@ -45,6 +59,9 @@ def make_figures(dems, cmps, rates, prep, cfg, roi, out_dir, frame=None):
         ax.set_title(f"Erosion (red) / deposition (blue)  risk={c['risk']}")
         ax.set_xlabel("across slope (m)"); ax.set_ylabel("down slope (m)")
         figs["features"].append(_save(f, out_dir, f"features_{i}.png"))
+        if "visual_labels" in c:
+            name = _visual_map(c, prep[0]["name"], prep[i]["name"], ext, out_dir, i)
+            figs.setdefault("visual_segmentation", []).append(name)
     for i, (c, dt) in enumerate(rates, 1):
         f, ax = plt.subplots(figsize=(4.8, 5.4))
         v = c["defo_mm"] / dt if dt else c["defo_mm"]
@@ -82,6 +99,29 @@ def make_figures(dems, cmps, rates, prep, cfg, roi, out_dir, frame=None):
     if frame is not None:
         figs["view3d"] = _view3d(dems, cmps, prep, cfg, roi, out_dir, frame)
     return figs
+
+
+def _visual_map(cmp, baseline_name, epoch_name, extent, out_dir, index):
+    labels, valid = cmp["visual_labels"], cmp["valid"]
+    colors = np.empty(labels.shape + (3,), dtype=np.float32)
+    colors[:] = to_rgb(_NO_COMMON_COVERAGE)
+    legend = []
+    for class_id, (label, color) in _VISUAL_STYLE.items():
+        colors[valid & (labels == class_id)] = to_rgb(color)
+        legend.append(Patch(facecolor=color, label=label))
+    legend.append(Patch(facecolor=_NO_COMMON_COVERAGE, label="No common DEM coverage"))
+
+    aspect = (extent[2] - extent[3]) / (extent[1] - extent[0])
+    map_height = float(np.clip(5 * aspect, 1.8, 4.9)) + 0.9
+    fig, (ax, key) = plt.subplots(2, 1, figsize=(5.8, map_height + 1),
+                                  gridspec_kw={"height_ratios": [map_height, 1]})
+    ax.imshow(colors, extent=extent, interpolation="nearest")
+    ax.set_title(f"SlopeWatch visual classes\n{baseline_name} → {epoch_name}")
+    ax.set_xlabel("across slope (m)")
+    ax.set_ylabel("down slope (m)")
+    key.axis("off")
+    key.legend(handles=legend, loc="center", ncol=2, fontsize=9, frameon=False)
+    return _save(fig, out_dir, f"visual_segmentation_{index}.png")
 
 
 def _save(fig, out_dir, name):
@@ -191,6 +231,21 @@ def _img(out_dir, name):
         return f'<img src="data:image/png;base64,{base64.b64encode(f.read()).decode()}">'
 
 
+def _visual_table(interval):
+    result = interval["visual_segmentation"]
+    baseline, epoch = html.escape(interval["from"]), html.escape(interval["to"])
+    rows = []
+    for class_id, (name, _) in _VISUAL_STYLE.items():
+        metrics = result["by_class"].get(VISUAL_CLASSES[class_id])
+        if metrics is not None:
+            rows.append(f"<tr><td>{name}</td><td>{metrics['area_m2']:.3f}</td>"
+                        f"<td>{metrics['erosion_L']:.3f}</td><td>{metrics['deposition_L']:.3f}</td></tr>")
+    return (f"<p>{baseline} → {epoch}. Classified {result['classified_coverage_pct']:.1f}% of the common DEM area."
+            " Volumes come from thresholded elevation change within each class.</p>"
+            "<table><tr><th>Visual class</th><th>Area m²</th><th>Erosion L</th><th>Deposition L</th></tr>"
+            + "".join(rows) + "</table>")
+
+
 def write_report(res, out_dir):
     iv = res["intervals"][-1]
     figs = res["figures"]
@@ -265,6 +320,12 @@ function drawChange(){
   drawEpoch(+s.value);drawChange();})();
 </script>""")
     sect = lambda t, *fs: f"<h2>{t}</h2><div class='row'>{''.join(_img(out_dir, f) for f in fs)}</div>"
+    visual = ""
+    visual_interval = next((i for i in reversed(res["intervals"]) if "visual_segmentation" in i), None)
+    if visual_interval is not None:
+        visual = sect("SlopeWatch visual segmentation", *figs.get("visual_segmentation", [])) + _visual_table(visual_interval)
+        visual += ("<p class=note>The original SlopeWatch model was trained on synthetic images. "
+                   "Verify candidates in field photos.</p>")
     body = f"""<!doctype html><meta charset=utf-8><title>SlopeVision report</title>
 <style>body{{font-family:Segoe UI,Arial;max-width:1100px;margin:20px auto;color:#222}}table{{border-collapse:collapse;margin:8px 0}}
 td,th{{border:1px solid #bbb;padding:4px 10px;font-size:13px}}th{{background:#eef}}img{{max-width:100%;height:auto}}.row{{display:flex;flex-wrap:wrap;gap:8px}}
@@ -282,6 +343,7 @@ td,th{{border:1px solid #bbb;padding:4px 10px;font-size:13px}}th{{background:#ee
 {v3_body}
 {sect('Erosion / deposition regions, gullies and collapses', *figs['features'])}
 {sect('Elevation change maps', *figs['change'])}
+{visual}
 {sect('Surface deformation rate', *figs['rate'])}
 <h2>Gullies (latest epoch)</h2><table><tr><th>ID</th><th>Length cm</th><th>Width cm</th><th>Mean depth mm</th><th>Max depth mm</th><th>Volume L</th><th>Centroid (m)</th></tr>{gl or '<tr><td colspan=7>none detected</td></tr>'}</table>
 {('<h2>Protection-measure evaluation</h2><table><tr><th>Zone</th><th>Type</th><th>Erosion L/m²</th><th>Eroded fraction</th><th>Reduction vs control</th></tr>' + zt + '</table>' + _img(out_dir, figs['zones'])) if zt else ''}

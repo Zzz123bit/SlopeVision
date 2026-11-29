@@ -37,6 +37,18 @@ def epochs_from_npz(root):
     return eps
 
 
+def epochs_from_source(root, backend, segmentation_model=None, **kw):
+    if backend == "npz":
+        if segmentation_model:
+            raise ValueError("SlopeWatch segmentation needs source photos (vggt, colmap or omega)")
+        return epochs_from_npz(root)
+    if segmentation_model:
+        from .visual_model import load_segmenter
+
+        kw["segmenter"] = load_segmenter(segmentation_model)
+    return epochs_from_folder(root, backend, **kw)
+
+
 def new_job(kind):
     jid = time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     JOBS[jid] = {"id": jid, "kind": kind, "status": "queued", "log": [], "result": None, "error": None,
@@ -190,11 +202,12 @@ def folder_job(root, layout_path, backend="vggt", user_cfg=None, kind="folder", 
     job = new_job(kind)
 
     def fn(say):
-        cfg = {"markers": load_layout(layout_path)["markers"], **(load_layout(layout_path).get("config", {})), **(user_cfg or {})}
+        layout = load_layout(layout_path)
+        cfg = {"markers": layout["markers"], **layout.get("config", {}), **(user_cfg or {})}
         say(f"reconstructing epochs under {root} with {backend}")
         if backend == "colmap":
             kw["log"] = say
-        eps = epochs_from_npz(root) if backend == "npz" else epochs_from_folder(root, backend, **kw)
+        eps = epochs_from_source(root, backend, cfg.get("segmentation_model"), **kw)
         return pipeline.run(eps, cfg, job["out_dir"], say)
     start_job(job, fn)
     return job

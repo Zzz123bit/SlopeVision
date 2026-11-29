@@ -65,7 +65,7 @@ def _triangulate_markers(rec, img_dir, dict_name):
     return mk, views
 
 
-def _pair_cloud(imA, imB, rec, img_dir, sparse_xyz, alpha, block):
+def _pair_cloud(imA, imB, rec, img_dir, sparse_xyz, alpha, block, labels_for_view=None):
     camA, camB = rec.cameras[imA.camera_id], rec.cameras[imB.camera_id]
     K = lambda c: np.array([[c.params[0], 0, c.params[2]], [0, c.params[1], c.params[3]], [0, 0, 1.0]])
     K1, K2 = K(camA), K(camB)
@@ -77,8 +77,9 @@ def _pair_cloud(imA, imB, rec, img_dir, sparse_xyz, alpha, block):
     size = (camA.width, camA.height)
     R1, R2, P1, P2, Q, _, _ = cv2.stereoRectify(K1, None, K2, None, size, R, t, flags=cv2.CALIB_ZERO_DISPARITY, alpha=alpha)
     empty = (np.zeros((0, 3)), np.zeros((0, 3), np.uint8))
+    no_labels = () if labels_for_view is None else (np.empty(0, np.uint8),)
     if abs(P2[1, 3]) > abs(P2[0, 3]):               # vertical rectification: SGBM only searches horizontally
-        return (*empty, "vertical baseline")
+        return (*empty, "vertical baseline", *no_labels)
     Xr = (sparse_xyz @ RA.T + tA) @ R1.T
     h = lambda P, X: np.c_[X, np.ones(len(X))] @ P.T
     u1, u2 = h(P1, Xr), h(P2, Xr)
@@ -86,7 +87,7 @@ def _pair_cloud(imA, imB, rec, img_dir, sparse_xyz, alpha, block):
     x1, y1, x2, y2 = u1[:, 0] / u1[:, 2], u1[:, 1] / u1[:, 2], u2[:, 0] / u2[:, 2], u2[:, 1] / u2[:, 2]
     ok = (Xr[:, 2] > 0) & (x1 >= 0) & (x1 < w) & (y1 >= 0) & (y1 < hh) & (x2 >= 0) & (x2 < w) & (y2 >= 0) & (y2 < hh)
     if ok.sum() < 20:
-        return (*empty, f"only {int(ok.sum())} sparse points visible in both")
+        return (*empty, f"only {int(ok.sum())} sparse points visible in both", *no_labels)
     d = x1[ok] - x2[ok]
     lo, hi = np.percentile(d, 2), np.percentile(d, 98)
     pad = 0.35 * (hi - lo) + 8
@@ -106,12 +107,18 @@ def _pair_cloud(imA, imB, rec, img_dir, sparse_xyz, alpha, block):
     X, col = xyz[valid], ra[valid][:, ::-1]          # BGR -> RGB
     keep = np.isfinite(X).all(1)
     Xw = ((X[keep] @ R1) - tA) @ RA                 # rect cam1 -> cam1 -> world
-    return Xw, col[keep], f"valid {valid.mean()*100:.0f}%"
+    result = (Xw, col[keep], f"valid {valid.mean()*100:.0f}%")
+    if labels_for_view is None or not len(Xw):
+        return (*result, *no_labels)
+    mask = labels_for_view(imA.name, a)
+    rectified = cv2.remap(mask, *m1, cv2.INTER_NEAREST,
+                         borderMode=cv2.BORDER_CONSTANT, borderValue=255)
+    return (*result, rectified[valid][keep])
 
 
 def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=5.0, ang_max=20.0, alpha=0.0,
-                       block=5, max_image_size=2000, log=None):
-    """folder: one epoch of photos. ang_min/ang_max: use image pairs whose viewing directions differ by this many degrees."""
+                       block=5, max_image_size=2000, log=None, segmenter=None):
+    """Reconstruct one epoch, optionally adding per-point labels from a callable RGB segmenter."""
     say = log or (lambda *_: None)
     t0 = time.time()
     if work_dir is None:
@@ -123,16 +130,32 @@ def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=5
     say(f"COLMAP registered {len(ims)}/{n_files} photos, {rec.num_points3D()} sparse points, reprojection {reproj:.2f} px")
     sparse_xyz = np.array([p.xyz for p in rec.points3D.values()])
     axis = {im.name: im.cam_from_world().rotation.matrix().T @ np.array([0, 0, 1.0]) for im in ims}
+    cached_view, cached_mask = None, None
+
+    def labels_for_view(name, bgr):
+        nonlocal cached_view, cached_mask
+        if name != cached_view:
+            mask = np.asarray(segmenter(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)))
+            if mask.shape != bgr.shape[:2] or mask.dtype != np.uint8 or np.any(mask > 4):
+                raise ValueError(f"segmenter must return one uint8 class ID (0–4) per pixel of {name}")
+            cached_view, cached_mask = name, mask
+        return cached_mask
+
+    pair_options = {"labels_for_view": labels_for_view} if segmenter is not None else {}
     pts, cols, pairs = [], [], []
-    for i in range(len(ims)):
+    visual_labels, visual_views = [], []
+    for i in range(len(ims)):                        # finish all pairs for a reference view before discarding its mask
         for j in range(i + 1, len(ims)):
             ang = float(np.degrees(np.arccos(np.clip(axis[ims[i].name] @ axis[ims[j].name], -1, 1))))
             if not (ang_min <= ang <= ang_max):
                 continue
-            X, c, note = _pair_cloud(ims[i], ims[j], rec, uimg, sparse_xyz, alpha, block)
+            X, c, note, *labels = _pair_cloud(ims[i], ims[j], rec, uimg, sparse_xyz, alpha, block, **pair_options)
             pairs.append({"pair": [ims[i].name, ims[j].name], "angle_deg": ang, "points": int(len(X)), "note": note})
             if len(X):
                 pts.append(X); cols.append(c)
+                if labels:
+                    visual_labels.append(labels[0])
+                    visual_views.append(np.full(len(X), i, dtype=np.int32))
     used = sum(p["points"] > 0 for p in pairs)
     if not pts:
         raise RuntimeError(f"{folder}: no image pair between {ang_min} and {ang_max} deg produced dense points; "
@@ -140,5 +163,9 @@ def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=5
     mk, views = _triangulate_markers(rec, uimg, dict_name)
     P = np.concatenate(pts).astype(np.float32)
     say(f"SGBM: {used}/{len(pairs)} pairs gave points, {len(P)} dense points, markers {sorted(mk)}, {time.time()-t0:.1f}s")
-    return {"points": P, "colors": np.concatenate(cols).astype(np.uint8), "markers": mk, "marker_views": views,
-            "n_images": len(ims), "stats": {"reproj_px": float(reproj), "pairs": pairs, "pairs_used": used}}
+    out = {"points": P, "colors": np.concatenate(cols).astype(np.uint8), "markers": mk, "marker_views": views,
+           "n_images": len(ims), "stats": {"reproj_px": float(reproj), "pairs": pairs, "pairs_used": used}}
+    if segmenter is not None:
+        out["visual_labels"] = np.concatenate(visual_labels)
+        out["visual_views"] = np.concatenate(visual_views)
+    return out

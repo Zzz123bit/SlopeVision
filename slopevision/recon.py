@@ -99,7 +99,19 @@ def marker_centres_fullres(files, world_pts, conf, in_hw, dict_name="DICT_4X4_50
     return {m: np.median(np.stack(v), axis=0) for m, v in acc.items()}, {m: len(v) for m, v in acc.items()}
 
 
-def reconstruct_vggt(folder, max_images=6, conf_pct=40, dict_name="DICT_4X4_50", device=None, max_width=518):
+def _pointmap_labels(segmenter, rgb, keep):
+    labels = []
+    for view, mask in zip(rgb, keep):
+        prediction = np.asarray(segmenter(view))
+        if prediction.shape != mask.shape or prediction.dtype != np.uint8 or np.any(prediction > 4):
+            raise ValueError("segmenter must return one uint8 class ID (0–4) per pixel")
+        labels.append(prediction[mask])
+    return {"visual_labels": np.concatenate(labels),
+            "visual_views": np.repeat(np.arange(len(rgb), dtype=np.int32), keep.sum(axis=(1, 2)))}
+
+
+def reconstruct_vggt(folder, max_images=6, conf_pct=40, dict_name="DICT_4X4_50", device=None, max_width=518,
+                     segmenter=None):
     import torch
     try:
         from vggt.models.vggt import VGGT
@@ -137,7 +149,12 @@ def reconstruct_vggt(folder, max_images=6, conf_pct=40, dict_name="DICT_4X4_50",
     del model, pred
     if device == "cuda":
         torch.cuda.empty_cache()
-    return {"points": wp[m], "colors": rgb[m], "conf": conf[m], "markers": markers, "marker_views": marker_views, "n_images": S}
+    out = {"points": wp[m], "colors": rgb[m], "conf": conf[m], "markers": markers,
+           "marker_views": marker_views, "n_images": S}
+    if segmenter is not None:
+        # Use the exact RGB grid that was cropped/resized for the point map.
+        out.update(_pointmap_labels(segmenter, rgb, m))
+    return out
 
 
 def unproject(depth, E, K):
@@ -162,7 +179,8 @@ def omega_checkpoint(name="vggt_omega_1b_512.pt"):
     return hf_hub_download("facebook/VGGT-Omega", name)
 
 
-def reconstruct_omega(folder, max_images=10, conf_pct=40, dict_name="DICT_4X4_50", device="cuda", resolution=512):
+def reconstruct_omega(folder, max_images=10, conf_pct=40, dict_name="DICT_4X4_50", device="cuda", resolution=512,
+                      segmenter=None):
     """VGGT-Omega (facebookresearch/vggt-omega). Checked by reading the source (vggt_omega/utils/pose_enc.py,
     models/vggt_omega.py, models/heads/dense_head.py), NOT yet run on the real weights:
       - extrinsics are camera-from-world, OpenCV convention, 3x4 [R|t]  -> matches unproject()
@@ -202,6 +220,8 @@ def reconstruct_omega(folder, max_images=10, conf_pct=40, dict_name="DICT_4X4_50
     out = {"points": wp[m], "colors": rgb[m], "markers": markers, "n_images": len(files)}
     del pred
     torch.cuda.empty_cache()
+    if segmenter is not None:
+        out.update(_pointmap_labels(segmenter, rgb, m))
     return out
 
 

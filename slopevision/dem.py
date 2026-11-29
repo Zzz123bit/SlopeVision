@@ -82,23 +82,29 @@ def crop_board(P, cfg):
     return P[board_mask(P, cfg)]
 
 
+def grid_samples(Ps, roi, cell, z_gate):
+    """Return the shared DEM grid shape, point filter and flat cell indices."""
+    x0, x1, y0, y1 = roi
+    nx, ny = int(round((x1 - x0) / cell)), int(round((y1 - y0) / cell))
+    x, y, z = Ps.T
+    m = (x >= x0) & (x < x1) & (y >= y0) & (y < y1) & (np.abs(z) < z_gate)
+    ix = np.clip(((x[m] - x0) / cell).astype(int), 0, nx - 1)
+    iy = np.clip(((y[m] - y0) / cell).astype(int), 0, ny - 1)
+    return (ny, nx), m, iy * nx + ix
+
+
 def rasterize(Ps, roi, cell, min_pts, z_gate, stat="median"):
     """stat='median': per-cell median, robust to flying points, so no global confidence filter is needed (a global
     filter dropped the low-confidence collapse floor entirely). stat='mean' keeps the old behaviour."""
-    x0, x1, y0, y1 = roi
-    nx, ny = int(round((x1 - x0) / cell)), int(round((y1 - y0) / cell))
-    m = (Ps[:, 0] >= x0) & (Ps[:, 0] < x1) & (Ps[:, 1] >= y0) & (Ps[:, 1] < y1) & (np.abs(Ps[:, 2]) < z_gate)
-    q = Ps[m]
-    ix = np.clip(((q[:, 0] - x0) / cell).astype(int), 0, nx - 1)
-    iy = np.clip(((q[:, 1] - y0) / cell).astype(int), 0, ny - 1)
-    idx = iy * nx + ix
+    (ny, nx), m, idx = grid_samples(Ps, roi, cell, z_gate)
+    z = Ps[m, 2]
     cnt = np.bincount(idx, minlength=nx * ny)
     if stat == "mean":
-        sz = np.bincount(idx, weights=q[:, 2], minlength=nx * ny)
+        sz = np.bincount(idx, weights=z, minlength=nx * ny)
         val = sz / np.maximum(cnt, 1)
     else:
-        order = np.lexsort((q[:, 2], idx))
-        zs = q[order, 2]
+        order = np.lexsort((z, idx))
+        zs = z[order]
         starts = np.cumsum(cnt) - cnt
         lo = np.clip(starts + (cnt - 1) // 2, 0, max(len(zs) - 1, 0))
         hi = np.clip(starts + cnt // 2, 0, max(len(zs) - 1, 0))

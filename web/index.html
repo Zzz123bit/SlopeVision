@@ -21,6 +21,8 @@
  .ex .thumbs{display:flex;gap:4px}.ex .thumbs img{width:31%;border-radius:4px;border:1px solid #ccc}
  .ex button{align-self:flex-start;margin-top:auto}.ex.active{border-color:#2a7de1;box-shadow:0 0 0 2px #2a7de155}
  #exbanner{background:#eef6ff;border-left:5px solid #2a7de1}
+ .optional-field{display:block;margin-top:10px;font-size:13px;color:#52606c}
+ #f_visual img{max-width:100%;height:auto;max-height:460px;object-fit:contain}
 </style>
 <header><h1>坡镜智安 SlopeVision <small>— 低成本视觉三维感知的边坡灾害智能巡检</small></h1></header>
 <main>
@@ -34,6 +36,9 @@
  布局 <input id="layout" value="layout.json" style="width:160px">
  重建 <select id="backend"><option value="vggt">VGGT-1B (GPU, 每期 6 张)</option><option value="colmap">COLMAP+SGBM (CPU, 每期 10 张以上)</option></select>
  <button id="bReal" onclick="runReal()">▶ 处理实拍照片</button>
+ <label class="optional-field" for="segmentation_model">SlopeWatch 分割模型（可选）
+   <input id="segmentation_model" placeholder="服务端的 segmentation.onnx 文件路径">
+ </label>
  <pre id="log">ready</pre>
 </div>
 <div id="out" style="display:none">
@@ -50,6 +55,10 @@
   <div id="viewer"></div></div>
  <div class="card"><h3>冲刷 / 堆积 / 冲沟 / 坍塌</h3><div class="row" id="f_feat"></div></div>
  <div class="card"><h3>高程变化与形变速率</h3><div class="row" id="f_chg"></div></div>
+ <div class="card" id="visual" hidden><h3>SlopeWatch 图像分割</h3>
+  <p>原版模型在合成图像上训练，真实坡面的识别精度尚待验证。各类别内的体积由高程差计算。</p>
+  <div id="visual_stats"></div><div class="row" id="f_visual"></div>
+ </div>
  <div class="card"><h3>剖面 · 4D 演化 · 防护措施</h3><div class="row" id="f_misc"></div></div>
  <div class="card"><h3>冲沟明细</h3><div id="gl"></div></div>
 </div>
@@ -74,8 +83,11 @@ async function runExample(id){
   document.querySelectorAll('.ex').forEach(d=>d.classList.toggle('active',d.id==='ex_'+id));
   await start('/api/examples/'+id,{method:'POST'})}
 async function runReal(){document.querySelectorAll('.ex').forEach(d=>d.classList.remove('active'));
+  const body={root:$('root').value,layout:$('layout').value,backend:$('backend').value};
+  const model=$('segmentation_model').value.trim();
+  if(model)body.segmentation_model=model;
   await start('/api/jobs/folder',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({root:$('root').value,layout:$('layout').value,backend:$('backend').value})})}
+  body:JSON.stringify(body)})}
 async function start(url,opt){
   busy(true);$('out').style.display='none';$('log').textContent='starting…';
   const r=await fetch(url,opt);if(!r.ok){$('log').textContent=await r.text();busy(false);return}
@@ -98,6 +110,25 @@ function banner(iv){
   $('exbanner').innerHTML=t;$('exbanner').style.display='block'}
 const F=n=>`/api/jobs/${JID}/file/${n}`;
 const imgs=l=>l.map(n=>`<img src="${F(n)}">`).join('');
+const visualNames={other:'其他',gully:'冲沟候选',collapse_candidate:'坍塌候选',protection:'防护区',
+  unprotected_reference:'未防护对照区',unclassified:'未分类'};
+function showVisual(){
+  const iv=RES.intervals.filter(i=>i.visual_segmentation).at(-1);
+  $('visual').hidden=!iv;
+  if(!iv)return;
+  const result=iv.visual_segmentation;
+  const rows=Object.entries(visualNames).flatMap(([key,name])=>{
+    const metrics=result.by_class[key];
+    if(!metrics)return [];
+    return `<tr><td>${name}</td><td>${metrics.area_m2.toFixed(3)}</td>`+
+      `<td>${metrics.erosion_L.toFixed(3)}</td><td>${metrics.deposition_L.toFixed(3)}</td></tr>`;
+  }).join('');
+  $('visual_stats').innerHTML=`<p>${esc(iv.from)} → ${esc(iv.to)}　已分类面积占两期共同覆盖面积的 `+
+    `${result.classified_coverage_pct.toFixed(1)}%。</p><table><tr><th>识别类别</th><th>面积 m²</th>`+
+    `<th>冲刷量 L</th><th>堆积量 L</th></tr>${rows}</table>`;
+  $('f_visual').innerHTML=(RES.figures.visual_segmentation||[]).map((name,i)=>
+    `<img src="${F(name)}" alt="坡面分割图 ${i+1}">`).join('');
+}
 function show(){
   $('out').style.display='block';const iv=RES.intervals.at(-1);banner(iv);
   $('risk').innerHTML=`<span class="${iv.risk}">风险: ${iv.risk==='UNRELIABLE'?'测量不可信':iv.risk}</span>`;$('rep').href=F('report.html');
@@ -108,6 +139,7 @@ function show(){
    k('最大冲刷深度',iv.max_depth_mm.toFixed(1)+' mm')+k('冲刷面积',iv.erosion_area_m2.toFixed(3)+' m²')+
    k('冲沟数',iv.n_gullies)+k('局部坍塌',iv.n_collapses)+k('检测阈值',iv.thr_mm.toFixed(1)+' mm');
   $('f_feat').innerHTML=imgs(RES.figures.features);$('f_chg').innerHTML=imgs(RES.figures.change)+imgs(RES.figures.rate);
+  showVisual();
   $('f_misc').innerHTML=imgs([RES.figures.profile,RES.figures.timeline,RES.figures.zones].filter(Boolean));
   $('gl').innerHTML='<table><tr><th>ID</th><th>长 cm</th><th>宽 cm</th><th>平均深 mm</th><th>最大深 mm</th><th>体积 L</th></tr>'+
    iv.gullies.map(g=>`<tr><td>G${g.id}</td><td>${(g.length_m*100).toFixed(1)}</td><td>${(g.width_m*100).toFixed(1)}</td><td>${g.mean_depth_mm.toFixed(1)}</td><td>${g.max_depth_mm.toFixed(1)}</td><td>${g.volume_L.toFixed(3)}</td></tr>`).join('')+'</table>';

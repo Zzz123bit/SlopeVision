@@ -16,6 +16,7 @@ class FolderReq(BaseModel):
     backend: str = "vggt"           # vggt | colmap (COLMAP poses + SGBM, CPU) | omega (needs gated weights) | npz
     max_images: int = 6
     cell: Optional[float] = None
+    segmentation_model: Optional[str] = None   # optional local SlopeWatch ONNX path
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -67,6 +68,8 @@ def run_folder(req: FolderReq):
     if req.backend not in ("vggt", "colmap", "omega", "npz"):
         raise HTTPException(400, f"unknown backend: {req.backend}")
     cfg = {"cell": req.cell} if req.cell else {}
+    if req.segmentation_model is not None:
+        cfg["segmentation_model"] = req.segmentation_model
     return _brief(service.folder_job(req.root, req.layout, req.backend, cfg, **({"max_images": req.max_images} if req.backend == "vggt" else {})))
 
 

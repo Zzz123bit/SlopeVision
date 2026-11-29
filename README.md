@@ -11,6 +11,7 @@
 | [冲淤分布示意](https://zzz123bit.github.io/SlopeVision/#erosion) | 标准合成坡面，0–1.5 h | 用同一三维视角并排查看冲沟、局部坍塌候选区和坡脚堆积。 |
 | [标准三维报告](https://zzz123bit.github.io/SlopeVision/report-standard.html) | 合成降雨场景，4 个时相 | 转动坡面、切换时相、查看冲淤热图与防护分区。末期报告标出 3 条冲沟和 1 处坍塌候选区，估计冲刷体积 2.73 L、最大下切深度 25.6 mm。 |
 | [照片重建报告](https://zzz123bit.github.io/SlopeVision/report-photos.html) | 同一渲染土箱的两期影像，每期 6 张 | 查看 VGGT 重建保留的影像纹理、标志、三维坡面和配准质量。该样例的重建误差见下方验证结果。 |
+| [SlopeWatch 分割报告](https://zzz123bit.github.io/SlopeVision/report-slopewatch.html) | 两期渲染土箱照片，COLMAP + SGBM | 查看投影到高程网格的分割图，以及各识别类别的面积和冲淤体积。 |
 | [静态图表报告](https://zzz123bit.github.io/SlopeVision/report-flat.html) | 早期合成样例 | 查看平面变化图、剖面和时序曲线，适合打印或三维视图加载困难时使用。 |
 | [其他任务结果图](https://zzz123bit.github.io/SlopeVision/#demos) | 合成坡面与渲染土箱 | 轻微冲刷时序、漂移校正、标定失败诊断、两种重建后端的覆盖与高程差。 |
 
@@ -86,6 +87,18 @@ python bench/benchmark.py --synth --out bench/runs/synth
    python -m slopevision.cli run --root data/s1 --layout layout.json --backend colmap
    ```
 4. REST API 提供 `POST /api/demo/synthetic`、`POST /api/jobs/folder`（输入 `root`、`layout`）、`GET /api/jobs/{id}`、`GET /api/jobs/{id}/file/report.html`。本地服务启动后可查看 [接口文档](http://127.0.0.1:8000/docs)。
+
+### SlopeWatch 照片分割
+
+将 SlopeWatch 的 ONNX 权重下载到本地，例如 `workspace/slopewatch/segmentation.onnx`。OpenCV 在 CPU 上执行推理。 [下载 segmentation.onnx](https://github.com/Zzz123bit/slopewatch/blob/c6f704a9797c463becff47a4f5608735f22cf97a/models/segmentation.onnx)
+
+```bash
+python -m slopevision.cli run --root examples/rendered_close --layout examples/rendered_close/layout.json --backend colmap --segmentation-model workspace/slopewatch/segmentation.onnx
+```
+
+也可在本地网页的「SlopeWatch 分割模型」字段填写权重路径，或在 `POST /api/jobs/folder` 请求中传入 `segmentation_model`。`vggt`、`colmap` 和 `omega` 照片后端均可接收该参数。
+
+系统将多视角分割投票到同一米制高程网格，在两期共同覆盖区域用后一期标签统计面积，并用现有高程差阈值计算各类冲刷量和堆积量。`results.json` 的 `visual_segmentation` 包含每次对比的统计，`dems.npz` 的 `visual_labels` 按时相保存分类栅格。类别编号为 `0` 其他、`1` 冲沟候选、`2` 坍塌候选、`3` 防护区、`4` 未防护对照区、`255` 未分类。原版模型基于合成图像训练，实拍坡面上的分类精度仍待验证。
 
 ## 资料与许可
 
