@@ -84,7 +84,7 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
             "erosion_vol_L": c["erosion_vol_L"], "max_depth_mm": c["max_depth_mm"],
             "rate_L_per_h": (c["erosion_vol_L"] / dt) if dt else None,
             "max_defo_rate_mm_per_h": (float(np.nanmax(np.abs(c["defo_mm"])) / dt) if dt else None)}
-    results["figures"] = viz.make_figures(dems, cmps, rates, prep, cfg, roi, out_dir)
+    results["figures"] = viz.make_figures(dems, cmps, rates, prep, cfg, roi, out_dir, frame)
     save_clouds(prep, frame, out_dir)
     results["clouds"] = [f"cloud_{i}.ply" for i in range(len(prep))]
     results["report_html"] = viz.write_report(results, out_dir)

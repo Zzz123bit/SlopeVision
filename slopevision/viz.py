@@ -1,7 +1,8 @@
 """Figures (PNG) and a self-contained HTML inspection report."""
-import os, base64, html
+import os, base64, html, json
 import numpy as np
 import matplotlib
+from .dem import to_slope
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import TwoSlopeNorm
@@ -11,7 +12,7 @@ def _extent(roi):
     return [0, roi[1] - roi[0], roi[3] - roi[2], 0]
 
 
-def make_figures(dems, cmps, rates, prep, cfg, roi, out_dir):
+def make_figures(dems, cmps, rates, prep, cfg, roi, out_dir, frame=None):
     ext = _extent(roi)
     figs = {"dem": [], "change": [], "features": [], "rate": [], "profile": None, "timeline": None, "zones": None}
     zmin = np.nanpercentile(np.concatenate([d[~np.isnan(d)] for d in dems]), [1, 99])
@@ -78,6 +79,8 @@ def make_figures(dems, cmps, rates, prep, cfg, roi, out_dir):
                color=["gray" if r["control"] else "seagreen" for r in z])
         ax.set_ylabel("erosion (L / m²)"); ax.set_title("Protection measures (gray = control)")
         figs["zones"] = _save(f, out_dir, "zones.png")
+    if frame is not None:
+        figs["view3d"] = _view3d(dems, cmps, prep, cfg, roi, out_dir, frame)
     return figs
 
 
@@ -86,6 +89,99 @@ def _save(fig, out_dir, name):
     fig.savefig(os.path.join(out_dir, name), dpi=130)
     plt.close(fig)
     return name
+
+
+def _b64(arr):
+    return base64.b64encode(np.ascontiguousarray(arr).tobytes()).decode()
+
+
+def _view3d(dems, cmps, prep, cfg, roi, out_dir, frame, max_pts=6000, max_epochs=6):
+    """Compact payload behind the report's two interactive 3D panels.
+
+    Point clouds are subsampled hard: the reader wants to rotate the reconstruction and see where the change
+    is, not to measure on screen. Everything is stored as base64 float32 / uint8 so the HTML stays a single
+    self-contained file.
+    """
+    cell = cfg["cell"]
+    ny, nx = dems[0].shape
+    idx = list(range(len(prep)))
+    if len(idx) > max_epochs:                       # keep the first and last, thin the middle
+        keep = [0] + [int(round(v)) for v in np.linspace(1, len(prep) - 1, max_epochs - 1)]
+        idx = sorted(set(keep))
+
+    def pick(P):
+        step = max(1, len(P) // max_pts)
+        return np.arange(0, len(P), step)[:max_pts]
+
+    def valid_mask(P, dem, tol=0.05):
+        """Keep what the analysis actually used: DEM-covered cells AND points sitting on that surface.
+
+        Checking coverage alone leaves the reconstruction's background points floating above the box - they
+        share an (x, y) with a valid cell, so the height has to be compared as well.
+        """
+        c = np.clip(((P[:, 0] - roi[0]) / cell).astype(int), 0, nx - 1)
+        r = np.clip(((P[:, 1] - roi[2]) / cell).astype(int), 0, ny - 1)
+        v = dem[r, c]
+        return (~np.isnan(v)) & (np.abs(P[:, 2] - v) < tol)
+
+    clouds = []
+    for i in idx:
+        Ps = to_slope(prep[i]["board"], frame)
+        raw = prep[i].get("colors")
+        raw = np.asarray(raw) if raw is not None and len(raw) == len(Ps) else None
+        keep = valid_mask(Ps, dems[i])          # drop background/flying points the DEM never used
+        if keep.sum() > 200:
+            Ps = Ps[keep]
+            raw = raw[keep] if raw is not None else None
+        sel = pick(Ps)
+        # "has colours" is not enough: the synthetic generator hands back a constant grey, which tells the
+        # reader nothing. Only treat the cloud as photo-textured when the colours actually vary.
+        has_rgb = False
+        if raw is not None:
+            has_rgb = float(np.asarray(raw[sel], np.float32).std(axis=0).max()) > 3.0
+        rgb = raw[sel].astype(np.uint8) if has_rgb else np.full((len(sel), 3), 170, np.uint8)
+        clouds.append({"name": prep[i]["name"], "time_h": prep[i].get("time_h"),
+                       "has_rgb": bool(has_rgb),
+                       "xyz": _b64(Ps[sel].astype(np.float32)), "rgb": _b64(rgb),
+                       "n": int(len(sel))})
+
+    # change view: the latest interval, coloured by signed elevation change (red = erosion)
+    last = prep[-1]
+    Ps = to_slope(last["board"], frame)
+    keep = valid_mask(Ps, dems[-1])
+    if keep.sum() > 200:
+        Ps = Ps[keep]
+    sel = pick(Ps)
+    P = Ps[sel]
+    col = np.clip(((P[:, 0] - roi[0]) / cell).astype(int), 0, nx - 1)
+    row = np.clip(((P[:, 1] - roi[2]) / cell).astype(int), 0, ny - 1)
+    dod = cmps[-1]["diff"][row, col] * 1000.0                       # mm, negative = erosion
+    dod = np.nan_to_num(dod, nan=0.0).astype(np.float32)
+    marks = {"gullies": [[float(g["centroid_m"][0]) + roi[0], float(g["centroid_m"][1]) + roi[2],
+                          float(np.nan_to_num(dems[-1][min(ny - 1, int(g["centroid_m"][1] / cell)),
+                                                        min(nx - 1, int(g["centroid_m"][0] / cell))]))]
+                         for g in cmps[-1]["gullies"][:12]],
+             "collapses": [[float(c["centroid_m"][0]) + roi[0], float(c["centroid_m"][1]) + roi[2],
+                            float(np.nan_to_num(dems[-1][min(ny - 1, int(c["centroid_m"][1] / cell)),
+                                                          min(nx - 1, int(c["centroid_m"][0] / cell))]))]
+                           for c in cmps[-1]["collapses"][:12]]}
+    has_rgb = any(c.get("has_rgb") for c in clouds)
+    payload = {"roi": list(roi), "has_rgb": has_rgb, "clouds": clouds,
+               "change": {"to": last["name"], "xyz": _b64(P.astype(np.float32)), "dod": _b64(dod),
+                          "max_mm": float(np.nanmax(np.abs(dod))) if len(dod) else 0.0},
+               "marks": marks}
+    with open(os.path.join(out_dir, "view3d.json"), "w", encoding="utf-8") as f:
+        json.dump(payload, f, separators=(",", ":"))
+    return "view3d.json"
+
+
+def _plotly_js():
+    """Embed the Plotly bundle so the report stays a single shareable file."""
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "plotly.min.js")
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8", errors="ignore") as f:
+            return f.read()
+    return ""
 
 
 def _img(out_dir, name):
@@ -111,11 +207,68 @@ def write_report(res, out_dir):
     al = "".join(f"<tr><td>{html.escape(str(e['name']))}</td><td>{e['align'].get('n_markers','-')}</td><td>{e['align'].get('rmse_mm',0):.2f}</td>"
                  f"<td>{e['dem_coverage_pct']:.0f}%</td></tr>" for e in res["epochs"])
     why = "; ".join(iv["risk_reasons"]) or "no significant change above noise"
+    v3 = res["figures"].get("view3d")
+    v3_body, v3_js = "", ""
+    if v3 and os.path.isfile(os.path.join(out_dir, v3)):
+        with open(os.path.join(out_dir, v3), encoding="utf-8") as f:
+            payload = f.read()
+        v3_body = """
+<h2>3D reconstruction <span class=hint>drag to rotate · wheel to zoom</span></h2>
+<label>Epoch <input type=range id=esl min=0 value=0 style="width:240px"> <span id=elab class=mono></span></label>
+<label style="margin-left:16px">Colour
+  <select id=cmode onchange=drawEpoch(+document.getElementById('esl').value)>
+    <option value=rgb>original photo texture</option>
+    <option value=z>elevation</option>
+  </select></label>
+<div id=view3d class=viewer></div>
+<h2>Change detection in 3D <span class=hint>red = erosion · blue = deposition</span></h2>
+<div id=viewchg class=viewer></div>"""
+        pj = _plotly_js()
+        jsv = pj if pj else ""
+        v3_js = (("<script>" + jsv + "</script>") if jsv else
+                 '<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>')
+        v3_js += ("<script>const VIEW3D=" + payload + ";" + """
+const b64f=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Float32Array(u.buffer)};
+const b64u=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+const LAY={margin:{l:0,r:0,t:0,b:0},scene:{aspectmode:'data',camera:{eye:{x:1.25,y:-1.35,z:1.55},up:{x:0,y:0,z:1}},
+ xaxis:{title:'across (m)'},yaxis:{title:'down (m)'},zaxis:{title:'elevation (m)'}}};
+function drawEpoch(i){
+  const c=VIEW3D.clouds[i],xyz=b64f(c.xyz),rgb=b64u(c.rgb),x=[],y=[],z=[],col=[];
+  for(let k=0;k<c.n;k++){x.push(xyz[3*k]);y.push(xyz[3*k+1]);z.push(xyz[3*k+2]);
+    col.push('rgb('+rgb[3*k]+','+rgb[3*k+1]+','+rgb[3*k+2]+')');}
+  document.getElementById('elab').textContent=c.name+'  (t='+c.time_h+' h, '+c.n+' pts)';
+  const mode=document.getElementById('cmode').value,mk={size:2};
+  if(mode==='rgb'){mk.color=col}else{mk.color=z;mk.colorscale='Viridis'}
+  Plotly.react('view3d',[{type:'scatter3d',mode:'markers',x:x,y:y,z:z,marker:mk}],LAY);
+}
+function drawChange(){
+  const c=VIEW3D.change,xyz=b64f(c.xyz),d=b64f(c.dod),x=[],y=[],z=[],v=[];
+  for(let k=0;k<d.length;k++){x.push(xyz[3*k]);y.push(xyz[3*k+1]);z.push(xyz[3*k+2]);v.push(d[k]);}
+  const M=Math.max(5,c.max_mm||5);
+  const mk={size:2,color:v,cmin:-M,cmax:M,colorbar:{title:'mm',thickness:14},
+    colorscale:[[0,'#a01c1c'],[0.5,'#f7f7f7'],[1,'#1f4e9c']],line:{width:0}};
+  const tr=[{type:'scatter3d',mode:'markers',x:x,y:y,z:z,marker:mk,name:'change'}];
+  if(VIEW3D.marks.gullies.length)tr.push({type:'scatter3d',mode:'markers',name:'gully',
+    x:VIEW3D.marks.gullies.map(p=>p[0]),y:VIEW3D.marks.gullies.map(p=>p[1]),z:VIEW3D.marks.gullies.map(p=>p[2]),
+    marker:{size:6,symbol:'diamond',color:'#e8a020',line:{color:'#000',width:1}}});
+  if(VIEW3D.marks.collapses.length)tr.push({type:'scatter3d',mode:'markers',name:'collapse',
+    x:VIEW3D.marks.collapses.map(p=>p[0]),y:VIEW3D.marks.collapses.map(p=>p[1]),z:VIEW3D.marks.collapses.map(p=>p[2]),
+    marker:{size:7,symbol:'x',color:'#8b1a1a',line:{color:'#000',width:1}}});
+  const lay=JSON.parse(JSON.stringify(LAY));lay.legend={x:0,y:1};
+  lay.scene.zaxis.title='elevation (m) — '+c.to;
+  Plotly.react('viewchg',tr,lay);
+}
+(function(){const s=document.getElementById('esl');
+  if(!s)return;s.max=VIEW3D.clouds.length-1;s.value=s.max;s.oninput=()=>drawEpoch(+s.value);
+  if(!VIEW3D.has_rgb){document.getElementById('cmode').value='z';}
+  drawEpoch(+s.value);drawChange();})();
+</script>""")
     sect = lambda t, *fs: f"<h2>{t}</h2><div class='row'>{''.join(_img(out_dir, f) for f in fs)}</div>"
     body = f"""<!doctype html><meta charset=utf-8><title>SlopeVision report</title>
 <style>body{{font-family:Segoe UI,Arial;max-width:1100px;margin:20px auto;color:#222}}table{{border-collapse:collapse;margin:8px 0}}
 td,th{{border:1px solid #bbb;padding:4px 10px;font-size:13px}}th{{background:#eef}}img{{max-width:100%;height:auto}}.row{{display:flex;flex-wrap:wrap;gap:8px}}
-.UNRELIABLE{{background:#bbb;font-weight:700}}.warn{{background:#ffe0e0;padding:8px;border-left:4px solid #d33;font-size:13px}}.HIGH{{background:#f66;font-weight:700}}.MEDIUM{{background:#fc6}}.LOW{{background:#9d9}}.note{{background:#fffbe6;padding:8px;border-left:4px solid #fc0;font-size:13px}}</style>
+.UNRELIABLE{{background:#bbb;font-weight:700}}.warn{{background:#ffe0e0;padding:8px;border-left:4px solid #d33;font-size:13px}}.HIGH{{background:#f66;font-weight:700}}.MEDIUM{{background:#fc6}}.LOW{{background:#9d9}}.note{{background:#fffbe6;padding:8px;border-left:4px solid #fc0;font-size:13px}}
+.viewer{{height:480px;border:1px solid #ddd;border-radius:6px;margin:6px 0 14px}}.hint{{font-size:12px;color:#666;font-weight:400}}.mono{{font-family:Consolas,monospace;font-size:12px}}</style>
 <h1>坡镜智安 SlopeVision — Inspection report</h1>
 <p>Latest interval: <b>{html.escape(iv['from'])} → {html.escape(iv['to'])}</b>. Overall triage: <span class='{iv['risk']}'>&nbsp;{iv['risk']}&nbsp;</span> ({html.escape(why)}).</p>
 {('<div class=warn><b>Measurement reliability warnings</b><ul>' + ''.join('<li>' + html.escape(w) + '</li>' for w in iv['confidence']['warnings']) + '</ul></div>') if iv['confidence']['warnings'] else ''}
@@ -124,6 +277,7 @@ td,th{{border:1px solid #bbb;padding:4px 10px;font-size:13px}}th{{background:#ee
 <tr><th>Mean / max incision</th><td>{iv['mean_depth_mm']:.1f} / {iv['max_depth_mm']:.1f} mm</td><th>Net soil loss</th><td>{iv['net_loss_L']:.2f} L</td></tr>
 <tr><th>Eroded area</th><td>{iv['erosion_area_m2']:.3f} m²</td><th>Detection threshold</th><td>{iv['thr_mm']:.1f} mm (noise σ={iv['noise_mm']:.1f} mm)</td></tr></table>
 <h2>All epochs</h2><table><tr><th>Epoch</th><th>Erosion L</th><th>Deposition L</th><th>Max depth mm</th><th>Gullies</th><th>Collapses</th><th>Risk</th></tr>{rows}</table>
+{v3_body}
 {sect('Erosion / deposition regions, gullies and collapses', *figs['features'])}
 {sect('Elevation change maps', *figs['change'])}
 {sect('Surface deformation rate', *figs['rate'])}
@@ -136,5 +290,5 @@ td,th{{border:1px solid #bbb;padding:4px 10px;font-size:13px}}th{{background:#ee
 predict internal slip surfaces or failure time and is intended as an assisted-inspection aid.</p>"""
     p = os.path.join(out_dir, "report.html")
     with open(p, "w", encoding="utf-8") as f:
-        f.write(body)
+        f.write(body + v3_js)
     return "report.html"
