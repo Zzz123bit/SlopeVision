@@ -2,22 +2,24 @@
 
 坡镜智安是面向室内土箱降雨试验的视觉量测原型。它将多时相照片重建为米制三维坡面，用高程差测量冲刷与堆积，并在浏览器中展示冲沟、局部坍塌和测量可信度。启用 SlopeWatch 分割后，报告还会显示各识别区域的面积与冲淤体积。
 
-**[在线演示](https://zzz123bit.github.io/SlopeVision/)** · **[SlopeWatch 分割报告](https://zzz123bit.github.io/SlopeVision/report-slopewatch.html)** · [本地运行](#本地运行) · [验证进展](#验证进展)
+**[在线演示](https://zzz123bit.github.io/SlopeVision/)** · [本地运行](#本地运行) · [验证进展](#验证进展)
 
-[![两期渲染土箱照片的高程变化图和 SlopeWatch 分割图](docs/images/demo-slopewatch.png)](https://zzz123bit.github.io/SlopeVision/report-slopewatch.html)
+[![两期渲染土箱照片的高程变化图和 SlopeWatch 分割图](docs/images/demo-slopewatch.png)](https://zzz123bit.github.io/SlopeVision/#demos)
 
 ## 在线演示
 
-| 在线内容 | 数据来源 | 可以看到什么 |
-| --- | --- | --- |
-| [冲淤分布示意](https://zzz123bit.github.io/SlopeVision/#erosion) | 标准合成坡面，0–1.5 h | 用同一三维视角并排查看冲沟、局部坍塌候选区和坡脚堆积。 |
-| [标准三维报告](https://zzz123bit.github.io/SlopeVision/report-standard.html) | 合成降雨场景，4 个时相 | 转动坡面、切换时相、查看冲淤热图与防护分区。末期报告标出 3 条冲沟和 1 处坍塌候选区，估计冲刷体积 2.73 L、最大下切深度 25.6 mm。 |
-| [照片重建报告](https://zzz123bit.github.io/SlopeVision/report-photos.html) | 同一渲染土箱的两期影像，每期 6 张 | 查看 VGGT 重建保留的影像纹理、标志、三维坡面和配准质量。该样例的重建误差见下方验证结果。 |
-| [SlopeWatch 分割报告](https://zzz123bit.github.io/SlopeVision/report-slopewatch.html) | 两期渲染土箱照片，COLMAP + SGBM | 查看投影到高程网格的分割图，以及各识别类别的面积和冲淤体积。 |
-| [静态图表报告](https://zzz123bit.github.io/SlopeVision/report-flat.html) | 早期合成样例 | 查看平面变化图、剖面和时序曲线，适合打印或三维视图加载困难时使用。 |
-| [其他任务结果图](https://zzz123bit.github.io/SlopeVision/#demos) | 合成坡面与渲染土箱 | 轻微冲刷时序、漂移校正、标定失败诊断、两种重建后端的覆盖与高程差。 |
+**<https://zzz123bit.github.io/SlopeVision/>** —— 只有一个入口，报告、方法示意和验证进展都在这一页。
 
-在线报告已预先生成。单文件 HTML 可以下载并用浏览器离线打开，标准报告约 8 MB。三维面板需要 WebGL，静态图表可直接查看。处理新照片可使用本地网页、命令行或 REST API。 [本地运行](#本地运行)
+| 页内位置 | 数据来源 | 可以看到什么 |
+| --- | --- | --- |
+| 冲淤分布示意（#erosion） | 标准合成坡面，0–1.5 h | 用同一三维视角并排查看冲沟、局部坍塌候选区和坡脚堆积。 |
+| 标准三维报告（#demos） | 合成降雨场景，4 个时相 | 转动坡面、切换时相、查看冲淤热图与防护分区。末期报告标出 3 条冲沟和 1 处坍塌候选区，估计冲刷体积 2.73 L、最大下切深度 25.6 mm。 |
+| 照片重建报告（#demos） | 同一渲染土箱的两期影像，每期 6 张 | 查看 VGGT 重建保留的影像纹理、标志、三维坡面和配准质量。该样例的重建误差见下方验证结果。 |
+| SlopeWatch 分割报告（#demos） | 两期渲染土箱照片，COLMAP + SGBM | 查看投影到高程网格的分割图，以及各识别类别的面积和冲淤体积。 |
+| 静态图表报告（#demos） | 早期合成样例 | 查看平面变化图、剖面和时序曲线，适合打印或三维视图加载困难时使用。 |
+| 验证进展（#validation） | 合成、渲染与真实土箱数据 | 四层证据链各自的结果与仍未完成的环节。 |
+
+报告都是预先生成的单文件 HTML，可以从首页打开，也可以单独下载离线阅读；每份报告左下角有「← 演示集」返回入口。三维面板需要 WebGL，静态图表可直接查看。处理新照片请用本地网页、命令行或 REST API。 [本地运行](#本地运行)
 
 ![标准合成降雨样例的三维交互报告](docs/images/demo-standard.png)
 
