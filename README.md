@@ -85,7 +85,7 @@ python bench/benchmark.py --synth --out bench/runs/synth
 
 1. 运行 `python make_markers.py`，按 100% 比例打印 `markers_sheet.png`，将 8 枚标志固定在土箱刚性边框。实测各标志**中心**坐标（单位 m），按 `layout_template.json` 填写 `layout.json`。
 2. 每个时相用一个子目录，命名形如 `data/s1/T0_0h/`、`data/s1/T1_0.5h/`。按采集规范每期拍摄 20–30 张，固定照明，相邻画面重叠 70% 以上，每张至少拍到 3 枚标志。用 `python check_photos.py data/s1/T0_0h --layout layout.json` 检查单期，或用 `python check_photos.py data/s1 --layout layout.json --all` 检查整场。 [完整采集流程与量测记录](docs/数据采集规范.md)
-3. 在本地网页输入照片目录，或在命令行指定后端运行。
+3. 在本地网页点 **浏览…** 选择会话根目录，页面会列出每个时相的照片数与时相时刻、检查布局文件是否找得到；也可以用 `?root=<目录>` 直接带路径打开。或在命令行指定后端运行。
    ```bash
    python -m slopevision.cli run --root data/s1 --layout layout.json --backend colmap
    ```

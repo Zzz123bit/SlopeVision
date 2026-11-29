@@ -23,6 +23,28 @@
  #exbanner{background:#eef6ff;border-left:5px solid #2a7de1}
  .optional-field{display:block;margin-top:10px;font-size:13px;color:#52606c}
  #f_visual img{max-width:100%;height:auto;max-height:460px;object-fit:contain}
+ .rowline{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:10px 0}
+ .fld{font-size:13px;color:#33475b;display:flex;flex-direction:column;gap:4px}
+ .fld.grow{flex:1;min-width:320px}
+ .withbtn{display:flex;gap:6px}.withbtn input{flex:1;width:auto}
+ button.ghost{background:#eef3f8;color:#2a5d84;border:1px solid #c9d9e6;font-weight:600}
+ .inspect{margin:8px 0 2px;font-size:13px;color:#52606c}
+ .inspect .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+ .chip{background:#eef6ff;border:1px solid #cfe2f5;border-radius:8px;padding:6px 10px;font-size:12.5px;
+       display:flex;flex-direction:column;gap:1px;min-width:104px}
+ .chip b{font-size:13.5px}.chip i{font-style:normal;color:#5a7488}.chip i.bad{color:#b33}
+ .ok{color:#2f7d4f}.bad{color:#b33}
+ #fs{display:none;position:fixed;inset:0;background:#0006;z-index:50}
+ #fs .box{background:#fff;max-width:780px;margin:6vh auto;border-radius:10px;overflow:hidden;box-shadow:0 10px 36px #0004}
+ #fs .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid #e3e9ef}
+ #fs .bar input{flex:1;font-size:12px;color:#52606c;width:auto;background:#f7fafc}
+ #fslist{max-height:52vh;overflow:auto}
+ .fsrow{display:flex;justify-content:space-between;gap:10px;padding:9px 14px;border-bottom:1px solid #f2f6fa;
+        cursor:pointer;font-size:13.5px}
+ .fsrow:hover{background:#eef6ff}.fsrow span{color:#7a8fa3;font-size:12px;white-space:nowrap}
+ .fsrow.muted{cursor:default;color:#8a99a8}.fsrow.muted:hover{background:#fff}
+ #fs .foot{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-top:1px solid #e3e9ef}
+ #fsinfo{font-size:12px;color:#52606c}
 </style>
 <header><h1>坡镜智安 SlopeVision <small>— 低成本视觉三维感知的边坡灾害智能巡检</small></h1></header>
 <main>
@@ -32,14 +54,38 @@
 </div>
 <div class="card">
  <h3 style="margin-top:0">处理自己的照片</h3>
- 照片目录 <input id="root" placeholder="D:\data\session1  (子文件夹: T0_0h, T1_0.5h, ...)">
- 布局 <input id="layout" value="layout.json" style="width:160px">
- 重建 <select id="backend"><option value="vggt">VGGT-1B (GPU, 每期 6 张)</option><option value="colmap">COLMAP+SGBM (CPU, 每期 10 张以上)</option></select>
- <button id="bReal" onclick="runReal()">▶ 处理实拍照片</button>
+ <div class="rowline">
+  <label class="fld grow">照片目录
+    <span class="withbtn">
+      <input id="root" onchange="inspectPhotos()" placeholder="点右侧「浏览…」选目录，或直接粘贴路径（子文件夹 T0_0h、T1_0.5h …）">
+      <button class="ghost" onclick="fsOpen(document.getElementById('root').value.trim())">浏览…</button>
+    </span>
+  </label>
+ </div>
+ <div class="rowline">
+  <label class="fld">布局文件 <input id="layout" value="layout.json" style="width:340px" onchange="inspectPhotos()" title="layout.json"></label>
+  <label class="fld">重建
+   <select id="backend"><option value="vggt">VGGT-1B (GPU, 每期 6 张)</option><option value="colmap">COLMAP+SGBM (CPU, 每期 10 张以上)</option></select>
+  </label>
+  <button id="bReal" onclick="runReal()">▶ 处理实拍照片</button>
+ </div>
+ <div id="pinspect" class="inspect">选择目录后，这里会列出每个时相的照片数与时相时刻，并做一次开工前检查。</div>
  <label class="optional-field" for="segmentation_model">SlopeWatch 分割模型（可选）
    <input id="segmentation_model" placeholder="服务端的 segmentation.onnx 文件路径">
  </label>
  <pre id="log">ready</pre>
+</div>
+
+<div id="fs" onclick="if(event.target===this)fsClose()">
+ <div class="box">
+  <div class="bar">
+   <b style="font-size:14px">选择照片目录</b>
+   <input id="fspath" readonly>
+   <button class="ghost" onclick="fsClose()">取消</button>
+  </div>
+  <div id="fslist"></div>
+  <div class="foot"><span id="fsinfo"></span><button onclick="fsPick()">使用此目录</button></div>
+ </div>
 </div>
 <div id="out" style="display:none">
  <div class="card" id="exbanner" style="display:none"></div>
@@ -70,6 +116,9 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const busy=f=>document.querySelectorAll('button').forEach(b=>{if(!b.dataset.na)b.disabled=f});
 fetch('/api/health').then(r=>r.json()).then(h=>$('health').textContent=`GPU: ${h.gpu||'none'} | VGGT: ${h.vggt_installed?'ok':'未安装'} | COLMAP: ${h.colmap_installed?'ok':'未安装'}`);
+/* ?root=<photo folder> preloads a session so the page can be bookmarked or shared */
+(function(){const q=new URLSearchParams(location.search);const r=q.get('root');
+  if(r){$('root').value=r;if(q.get('layout'))$('layout').value=q.get('layout');if(q.get('backend'))$('backend').value=q.get('backend');inspectPhotos()}})();
 fetch('/api/examples').then(r=>r.json()).then(list=>{
   $('examples').innerHTML=list.map(e=>{
     const th=e.photos?'<div class="thumbs">'+Object.entries(e.photos).slice(0,2).flatMap(([ep,fs])=>fs.slice(0,1).map(f=>
@@ -88,6 +137,60 @@ async function runReal(){document.querySelectorAll('.ex').forEach(d=>d.classList
   if(model)body.segmentation_model=model;
   await start('/api/jobs/folder',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify(body)})}
+
+/* ---- 照片目录选择器 + 开工前检查 ---- */
+let FSCUR='';
+function fsOpen(startPath){$('fs').style.display='block';fsList(startPath||'')}
+function fsClose(){$('fs').style.display='none'}
+async function fsList(path){
+  $('fslist').innerHTML='<div class="fsrow muted">读取中…</div>';
+  try{
+    const r=await fetch('/api/fs/list?path='+encodeURIComponent(path||''));
+    const j=await r.json();
+    if(!r.ok){$('fslist').innerHTML='<div class="fsrow muted">'+esc(j.detail||'无法读取该目录')+'</div>';return}
+    FSCUR=j.path||'';
+    $('fspath').value=FSCUR||'（选择磁盘）';
+    let h='';
+    if(FSCUR&&j.parent)h+='<div class="fsrow" data-p="'+esc(j.parent)+'">⬆ 上一级<span></span></div>';
+    h+=j.entries.map(e=>'<div class="fsrow" data-p="'+esc(e.path)+'">📁 '+esc(e.name)+
+        '<span>'+(e.images?e.images+' 张照片':'')+'</span></div>').join('');
+    if(!h)h='<div class="fsrow muted">没有子目录</div>';
+    $('fslist').innerHTML=h;
+    $('fsinfo').textContent=j.entries.length+' 个子目录';
+  }catch(e){$('fslist').innerHTML='<div class="fsrow muted">'+esc(String(e))+'</div>'}
+}
+$('fslist').onclick=ev=>{const el=ev.target.closest('[data-p]');if(el)fsList(el.dataset.p)};
+function fsPick(){$('root').value=FSCUR;fsClose();inspectPhotos()}
+
+var INSPECT_T=null;
+function inspectPhotos(){
+  clearTimeout(INSPECT_T);
+  INSPECT_T=setTimeout(async()=>{
+    const root=$('root').value.trim();
+    if(!root){$('pinspect').textContent='选择目录后，这里会列出每个时相的照片数与时相时刻，并做一次开工前检查。';return}
+    $('pinspect').innerHTML='<span class="ok">检查中…</span>';
+    try{
+      const r=await fetch('/api/photos/inspect',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({root:root,layout:$('layout').value.trim()||'layout.json'})});
+      const j=await r.json();
+      if(!r.ok){$('pinspect').innerHTML='<span class="bad">⚠ '+esc(j.detail||'无法读取目录')+'</span>';return}
+      if(j.layout_ok&&j.layout!==$('layout').value.trim())$('layout').value=j.layout;
+      $('layout').title=$('layout').value;
+      $('layout').title=$('layout').value;
+      let h='';
+      if(j.epochs.length){
+        h+='<div class="chips">'+j.epochs.map(e=>'<span class="chip"><b>'+esc(e.name)+'</b>'+
+             '<i>'+e.photos+' 张</i>'+
+             (e.time_h!=null?'<i>t = '+e.time_h+' h</i>':'<i class="bad">无时刻</i>')+'</span>').join('')+'</div>';
+      }
+      if(j.warnings.length)h+='<span class="bad">⚠ '+j.warnings.map(esc).join('；')+'</span>';
+      else h+='<span class="ok">✓ '+j.epochs.length+' 个时相、共 '+
+              j.epochs.reduce((a,b)=>a+b.photos,0)+' 张照片，布局文件已找到</span>';
+      $('pinspect').innerHTML=h;
+    }catch(e){$('pinspect').innerHTML='<span class="bad">⚠ '+esc(String(e))+'</span>'}
+  },250);
+}
+
 async function start(url,opt){
   busy(true);$('out').style.display='none';$('log').textContent='starting…';
   const r=await fetch(url,opt);if(!r.ok){$('log').textContent=await r.text();busy(false);return}

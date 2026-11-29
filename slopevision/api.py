@@ -61,6 +61,101 @@ def demo(n_epochs: int = 4, cell: float = 0.005):
     return _brief(service.synthetic_job(n_epochs, cell))
 
 
+def _count_images(folder, cap=2000):
+    """Cheap photo count for the folder browser - no decoding, no EXIF."""
+    n = 0
+    try:
+        for f in os.listdir(folder):
+            if f.lower().endswith((".jpg", ".jpeg", ".png")):
+                n += 1
+                if n >= cap:
+                    break
+    except OSError:
+        return 0
+    return n
+
+
+@app.get("/api/fs/list")
+def fs_list(path: str = ""):
+    """Server-side folder browser for the demo page.
+
+    The browser cannot read a real filesystem path from a file picker, so the page walks the server's own
+    tree instead. Only directory names and photo counts are exposed - never file contents.
+    """
+    p = path.strip()
+    if not p:
+        if os.name == "nt":
+            import string
+            entries = [{"name": f"{d}:\\", "path": f"{d}:\\", "images": 0}
+                       for d in string.ascii_uppercase if os.path.isdir(f"{d}:\\")]
+        else:
+            entries = [{"name": "/", "path": "/", "images": 0}]
+        return {"path": "", "parent": None, "entries": entries}
+    p = os.path.abspath(p)
+    if not os.path.isdir(p):
+        raise HTTPException(400, f"not a directory: {p}")
+    parent = os.path.dirname(p.rstrip("\\/")) or None
+    if parent == p:
+        parent = None
+    entries = []
+    try:
+        for name in sorted(os.listdir(p), key=str.lower):
+            q = os.path.join(p, name)
+            if not name.startswith(".") and os.path.isdir(q):
+                entries.append({"name": name, "path": q, "images": _count_images(q)})
+    except OSError as exc:
+        raise HTTPException(400, str(exc))
+    return {"path": p, "parent": parent, "entries": entries[:500]}
+
+
+class InspectReq(BaseModel):
+    root: str
+    layout: str = "layout.json"
+
+
+@app.post("/api/photos/inspect")
+def photos_inspect(req: InspectReq):
+    """Pre-flight check for a photo session: which epochs exist, how many photos, is the layout usable."""
+    import re
+    root = os.path.abspath(req.root.strip())
+    if not os.path.isdir(root):
+        raise HTTPException(400, f"folder not found: {root}")
+    epochs = []
+    for name in sorted(os.listdir(root), key=str.lower):
+        d = os.path.join(root, name)
+        if not os.path.isdir(d):
+            continue
+        n = _count_images(d)
+        if n == 0:
+            continue
+        m = re.search(r"_(\d+(?:\.\d+)?)h", name)
+        epochs.append({"name": name, "photos": n, "time_h": float(m.group(1)) if m else None})
+    lay = (req.layout or "layout.json").strip()
+    if not os.path.isabs(lay):
+        cand = os.path.join(root, lay)
+        lay = cand if os.path.isfile(cand) else os.path.abspath(lay)
+    warn = []
+    if not epochs:
+        here = _count_images(root)
+        if here:
+            warn.append(f"这个目录本身有 {here} 张照片，但它不是时相根目录——请选它的上一级"
+                        f"（照片应按 T0_0h、T1_0.5h 分子文件夹）")
+        else:
+            warn.append("这个目录下没有含照片的时相子文件夹（应形如 T0_0h、T1_0.5h）")
+    elif len(epochs) < 2:
+        warn.append(f"只找到 {len(epochs)} 个时相，至少需要基线 + 1 期")
+    thin = [e["name"] for e in epochs if e["photos"] < 3]
+    if thin:
+        warn.append("照片少于 3 张的时相：" + "、".join(thin))
+    if not os.path.isfile(lay):
+        warn.append(f"没找到布局文件 {lay}")
+    unnamed = [e["name"] for e in epochs if e["time_h"] is None]
+    if unnamed:
+        warn.append("目录名里没有时刻（如 T1_0.5h）：" + "、".join(unnamed))
+    return {"root": root, "epochs": epochs, "layout": lay,
+            "layout_ok": os.path.isfile(lay), "warnings": warn}
+
+
 @app.post("/api/jobs/folder")
 def run_folder(req: FolderReq):
     if not os.path.isdir(req.root):
