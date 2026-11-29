@@ -35,7 +35,8 @@ Then pick a reconstruction backend (only one is needed):
 so the analysis can be re-run without repeating reconstruction and without a GPU.
 
 ## Demo
-**<https://zzz123bit.github.io/SlopeVision/>** — a generated inspection report, straight HTML, no install and no backend.
+**<https://zzz123bit.github.io/SlopeVision/>** — a collection of generated reports (interactive 3D, photo-textured, and the
+early flat version), straight HTML, no install and no backend.
 
 Run the same thing locally (no photos, no GPU):
 ```
