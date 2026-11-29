@@ -38,6 +38,14 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
   color: var(--forest);
 }
 .skip:focus { transform: none; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .header-shell, .masthead {
   background: var(--forest);
@@ -182,11 +190,12 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
 .terrain-frame { border-block: 1px solid #3b5a49; background: #0b2720; }
 .terrain-frame img { width: 100%; aspect-ratio: 1.6; object-fit: cover; }
 .figure-legend { justify-content: start; gap: 17px; padding-block: 10px; }
-.figure-legend span:not(.figure-units) { display: inline-flex; align-items: center; gap: 6px; }
+.figure-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .figure-legend i { width: 9px; height: 9px; border-radius: 50%; }
 .erosion { background: #efa958; }
 .deposition { background: #70c9da; }
-.figure-units { margin-left: auto; }
+.figure-jump { margin-left: auto; text-underline-offset: 3px; }
+.figure-jump:hover { color: var(--lime); }
 
 .summary-band {
   border-block: 1px solid var(--rule);
@@ -228,6 +237,26 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
   letter-spacing: -.03em;
 }
 .section-heading p { max-width: 64ch; color: var(--muted); }
+
+.erosion-section { padding-top: 48px; }
+.erosion-figure {
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: #fff;
+}
+.erosion-figure img { width: 100%; height: auto; }
+.erosion-figure figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 14px;
+}
 
 .demo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px; }
 .demo-card {
@@ -357,6 +386,8 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
   .metrics div:first-child { padding-left: 0; border-left: 0; }
   .section { padding-block: 38px; }
   .section-heading { margin-bottom: 17px; }
+  .erosion-section { padding-top: 25px; }
+  .erosion-figure figcaption { padding-inline: 13px; }
   .demo-grid { grid-template-columns: 1fr; gap: 12px; }
   .demo-content { padding: 14px 15px; }
   .method-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: 20px 14px; }

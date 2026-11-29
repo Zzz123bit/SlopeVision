@@ -6,8 +6,9 @@
 
 ## 在线演示
 
-| 报告 | 数据来源 | 可以看到什么 |
+| 在线内容 | 数据来源 | 可以看到什么 |
 | --- | --- | --- |
+| [冲淤分布示意](https://zzz123bit.github.io/SlopeVision/#erosion) | 标准合成坡面，0–1.5 h | 用同一三维视角并排查看冲沟、局部坍塌候选区和坡脚堆积。 |
 | [标准三维报告](https://zzz123bit.github.io/SlopeVision/report-standard.html) | 合成降雨场景，4 个时相 | 转动坡面、切换时相、查看冲淤热图与防护分区。末期报告标出 3 条冲沟和 1 处坍塌候选区，估计冲刷体积 2.73 L、最大下切深度 25.6 mm。 |
 | [照片重建报告](https://zzz123bit.github.io/SlopeVision/report-photos.html) | 同一渲染土箱的两期影像，每期 6 张 | 查看 VGGT 重建保留的影像纹理、标志、三维坡面和配准质量。该样例的重建误差见下方验证结果。 |
 | [静态图表报告](https://zzz123bit.github.io/SlopeVision/report-flat.html) | 早期合成样例 | 查看平面变化图、剖面和时序曲线，适合打印或三维视图加载困难时使用。 |
