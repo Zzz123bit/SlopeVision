@@ -1,108 +1,204 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>坡镜智安 SlopeVision — 演示报告集</title>
-<style>
-  :root { --navy:#17395c; --ink:#1b2b3a; --mute:#5a7488; --line:#dbe4ec; --green:#2f7d4f; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:"Microsoft YaHei","Segoe UI",system-ui,sans-serif; color:var(--ink);
-         background:#f5f8fb; line-height:1.6; }
-  header { background:var(--navy); color:#fff; padding:26px 24px 22px; }
-  header h1 { margin:0 0 6px; font-size:25px; letter-spacing:.5px; }
-  header p { margin:0; color:#cfe0ee; font-size:14px; }
-  main { max-width:1120px; margin:0 auto; padding:26px 20px 40px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:20px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden;
-          display:flex; flex-direction:column; box-shadow:0 1px 3px rgba(20,50,80,.06); }
-  .card .shot { display:block; background:#eef3f8; }
-  .card .shot img { display:block; width:100%; height:auto; }
-  .card .body { padding:14px 16px 16px; display:flex; flex-direction:column; gap:8px; flex:1; }
-  .card h2 { margin:0; font-size:17px; }
-  .tag { display:inline-block; font-size:11.5px; font-weight:700; color:#fff; background:var(--green);
-         border-radius:20px; padding:2px 9px; margin-left:6px; vertical-align:2px; }
-  .tag.old { background:#8a6a2f; }
-  .card ul { margin:0; padding-left:18px; font-size:13.5px; color:#33475b; }
-  .card li { margin:2px 0; }
-  .warn { font-size:12.5px; color:#8a5310; background:#fdf3e3; border-left:3px solid #d9902a;
-          padding:6px 9px; border-radius:0 6px 6px 0; }
-  .go { margin-top:auto; }
-  .go a { display:inline-block; background:#2f6c95; color:#fff; text-decoration:none; font-size:14px;
-          font-weight:600; padding:8px 16px; border-radius:8px; }
-  .go a:hover { background:#255a7e; }
-  .note { margin-top:26px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
-  .note h3 { margin:0 0 8px; font-size:15.5px; }
-  .note code { background:#eef3f8; padding:1px 6px; border-radius:4px; font-size:12.5px; }
-  .note p { margin:6px 0; font-size:13.5px; color:#33475b; }
-  .links { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
-  .links a { font-size:13px; color:#2f6c95; text-decoration:none; border:1px solid #c9d9e6;
-             border-radius:8px; padding:6px 12px; background:#fff; }
-  .links a:hover { background:#eef6fb; }
-  footer { text-align:center; color:var(--mute); font-size:12.5px; padding:18px 20px 30px; }
-  footer a { color:#2f6c95; text-decoration:none; }
-</style></head>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10281f">
+  <meta name="description" content="坡镜智安 SlopeVision 将室内边坡模型的多时相照片转化为米制三维坡面、冲淤变化图与可交互报告。">
+  <title>坡镜智安 SlopeVision｜边坡冲刷三维监测</title>
+  <link rel="stylesheet" href="site.css">
+</head>
 <body>
-<header>
-  <h1>坡镜智安 SlopeVision — 演示报告集</h1>
-  <p>低成本的边坡冲刷三维巡检：照片 → 米制三维 → 侵蚀 / 堆积 / 冲沟 / 坍塌 → 巡检报告。以下每一份都由工具直接生成，未经修饰。</p>
-</header>
-
-<main>
-  <div class="grid">
-    <article class="card">
-      <a class="shot" href="report-standard.html"><img src="images/demo-standard.png" alt="标准样例三维报告"></a>
-      <div class="body">
-        <h2>标准样例 · 三维交互<span class="tag">推荐先看</span></h2>
-        <ul>
-          <li><b>输入</b>：合成降雨试验，4 个时相（0 / 0.5 / 1 / 1.5 h）</li>
-          <li><b>看点</b>：可旋转的三维重建（滑块切时相、可切「原图纹理 / 高程」）、按高程变化着色的三维变化场、3 条冲沟 + 1 处坍塌、左右防护分区对比</li>
-          <li><b>结论</b>：冲刷 2.73 L、最大切削 25.6 mm、整体 HIGH 风险</li>
-        </ul>
-        <div class="warn">合成数据，没有照片纹理；三维面板默认按高程着色。</div>
-        <div class="go"><a href="report-standard.html">打开报告 →</a></div>
-      </div>
-    </article>
-
-    <article class="card">
-      <a class="shot" href="report-photos.html"><img src="images/demo-photos.png" alt="照片输入三维报告"></a>
-      <div class="body">
-        <h2>照片输入 · VGGT 重建</h2>
-        <ul>
-          <li><b>输入</b>：渲染的土箱照片，每期 6 张，相机 0.8 m</li>
-          <li><b>看点</b>：三维重建显示的是<b>真实土箱纹理</b>——棕色土面、边框上的 8 个 ArUco 标志都能认出来</li>
-          <li><b>用途</b>：证明「从照片到米制三维」这一段走得通，而不只是拿着点云做分析</li>
-        </ul>
-        <div class="warn">VGGT 会把凹陷测浅：冲刷量只有真值的约 9%。报告里如实标注了这一点，正因如此系统提供 COLMAP 后端并给出可信度告警。</div>
-        <div class="go"><a href="report-photos.html">打开报告 →</a></div>
-      </div>
-    </article>
-
-    <article class="card">
-      <a class="shot" href="report-flat.html"><img src="images/demo-flat.png" alt="经典静态报告"></a>
-      <div class="body">
-        <h2>经典静态版<span class="tag old">早期版本</span></h2>
-        <ul>
-          <li><b>形态</b>：只有平面图——侵蚀 / 堆积分区、逐时相高程变化、形变速率、剖面与 4D 演化曲线</li>
-          <li><b>用途</b>：对比迭代过程。报告结构与数字口径和上面两份完全一致，区别只是三维视图的呈现方式</li>
-          <li><b>优点</b>：文件小（2.5 MB），适合打印或直接发微信</li>
-        </ul>
-        <div class="go"><a href="report-flat.html">打开报告 →</a></div>
-      </div>
-    </article>
+  <a class="skip" href="#main">跳到主要内容</a>
+  <div class="header-shell" id="top">
+    <header class="wrap topbar">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>坡镜智安 <small>SlopeVision</small></span>
+      </a>
+      <nav aria-label="主要导航">
+        <a href="#demos">演示报告</a>
+        <a href="#method">技术路线</a>
+        <a href="#validation">验证进展</a>
+        <a class="repo-link" href="https://github.com/Zzz123bit/SlopeVision">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
   </div>
 
-  <div class="note">
-    <h3>关于交互式演示</h3>
-    <p>上面三份是<b>静态报告</b>（可旋转的三维视图内嵌在页面里，不需要联网）。若要现场<b>提交任务</b>、用新照片重新跑一遍，需要在本机启动服务：</p>
-    <p><code>python -m uvicorn slopevision.api:app --port 8000</code> 然后打开 <code>http://127.0.0.1:8000</code>。网页提供 6 个可实时运行的样例（4 个合成场景 + VGGT / COLMAP 两条照片流程）。</p>
-    <div class="links">
-      <a href="images/framework.png">系统框架图</a>
-      <a href="images/validation.png">四层验证体系</a>
-      <a href="https://github.com/Zzz123bit/SlopeVision">源码（MIT）</a>
-    </div>
-  </div>
-</main>
+  <main id="main" tabindex="-1">
+  <div class="masthead">
+      <section class="wrap hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="kicker"><span aria-hidden="true"></span>室内边坡模型 · 多时相摄影测量</p>
+          <h1 id="hero-title">边坡冲刷<br><em>三维监测</em></h1>
+          <p class="hero-summary">把不同时间拍摄的坡面照片重建到同一物理尺度，量化冲刷深度、面积与体积，在三维报告中回看冲沟、坍塌和堆积的演化。</p>
+          <div class="hero-actions">
+            <a class="button button-bright" href="report-standard.html">打开三维演示 <span aria-hidden="true">↗</span></a>
+            <a class="button button-quiet" href="#validation">查看验证进展 <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
 
-<footer>
-  坡镜智安 SlopeVision · MIT License · 三维视图需要浏览器支持 WebGL；导出为 PDF 时只保留静态图
-</footer>
-</body></html>
+        <figure class="hero-figure">
+          <div class="figure-heading">
+            <div><strong>高程变化图</strong><span>标准合成样例</span></div>
+            <span class="figure-time">0 → 1.5 h</span>
+          </div>
+          <div class="terrain-frame">
+            <img src="images/hero-terrain.webp" alt="合成坡面的高程变化。沿坡面延伸的橙色区域表示冲刷，局部蓝色区域表示堆积。" fetchpriority="high">
+          </div>
+          <figcaption class="figure-legend">
+            <span><i class="erosion" aria-hidden="true"></i>冲刷</span>
+            <span><i class="deposition" aria-hidden="true"></i>堆积</span>
+            <a class="figure-jump" href="#erosion">查看冲淤示意图 <span aria-hidden="true">↓</span></a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="summary-band" aria-labelledby="summary-title">
+        <div class="wrap summary-inner">
+          <div class="summary-context">
+            <h2 id="summary-title">标准合成样例</h2>
+            <p>相对 0 h 基准，至 1.5 h</p>
+          </div>
+          <dl class="metrics">
+            <div><dt>累计冲刷量</dt><dd>2.73 <span>L</span></dd></div>
+            <div><dt>最大切削深度</dt><dd>25.6 <span>mm</span></dd></div>
+            <div><dt>观测时相</dt><dd>4 <span>期</span></dd></div>
+          </dl>
+        </div>
+      </section>
+  </div>
+
+  <div class="main-sections">
+    <section class="wrap erosion-section" id="erosion" aria-labelledby="erosion-title">
+      <h2 class="visually-hidden" id="erosion-title">边坡冲刷与堆积分布示意</h2>
+      <figure class="erosion-figure">
+        <img src="images/erosion-schematic.png" width="2760" height="1621" loading="lazy" decoding="async"
+             alt="标准合成坡面 0 至 1.5 小时的高程变化并排对比。左图用暖色标出三条冲沟和一处局部坍塌候选区，右图用蓝色标出坡脚堆积。">
+        <figcaption>
+          <p>暖色表示冲刷，蓝色表示堆积。图中高程差来自标准合成样例。</p>
+          <a class="text-link" href="images/erosion-schematic.png">打开高清图 <span aria-hidden="true">↗</span></a>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap section" id="demos" aria-labelledby="demos-title">
+      <div class="section-heading">
+        <h2 id="demos-title">演示报告</h2>
+        <p>浏览器可直接打开。三维报告支持旋转坡面、切换时相并查看冲淤变化。</p>
+      </div>
+      <div class="demo-grid">
+        <article class="demo-card">
+          <div class="demo-image">
+            <img src="images/demo-standard.png" alt="四期合成坡面的彩色三维点云" width="760" height="329" loading="lazy" decoding="async">
+          </div>
+          <div class="demo-content">
+            <p class="sample-type">合成地形</p>
+            <h3>标准三维报告</h3>
+            <p>拖动时间滑块，对比四个时相的坡面，定位冲沟、坍塌，并查看左右防护分区的冲刷量。</p>
+            <a class="text-link" href="report-standard.html" aria-label="打开标准三维报告">打开报告 <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="demo-card">
+          <div class="demo-image">
+            <img src="images/demo-photos.png" alt="渲染土箱照片经 VGGT 重建得到的带纹理点云" width="760" height="315" loading="lazy" decoding="async">
+          </div>
+          <div class="demo-content">
+            <p class="sample-type">渲染照片 · 每期 6 张</p>
+            <h3>VGGT 照片重建</h3>
+            <p>从两期渲染照片重建带纹理的三维坡面，查看 ArUco 标定区域和浅层冲刷在重建中的偏差。</p>
+            <a class="text-link" href="report-photos.html" aria-label="打开 VGGT 照片重建报告">打开报告 <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="demo-card">
+          <div class="demo-image demo-flat">
+            <img src="images/demo-flat.png" alt="静态报告中的冲刷指标表和变化分区图" width="760" height="427" loading="lazy" decoding="async">
+          </div>
+          <div class="demo-content">
+            <p class="sample-type">合成地形 · 静态图表</p>
+            <h3>静态图表报告</h3>
+            <p>浏览二维冲淤分区、坡面剖面和体积演化曲线。适合移动端快速预览和现场打印。</p>
+            <a class="text-link" href="report-flat.html" aria-label="打开静态图表报告">打开报告 <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="method-section" id="method" aria-labelledby="method-title">
+      <div class="wrap section">
+        <div class="section-heading">
+          <h2 id="method-title">从照片到巡检报告</h2>
+          <p>用同一套坐标比较不同时相，尽量把拍摄与重建误差和坡面真实变化区分开。</p>
+        </div>
+        <ol class="method-grid">
+          <li>
+            <h3>多时相采集</h3>
+            <p>在各观测时相拍摄多视角照片，保留坡面外围的 ArUco 标志。</p>
+          </li>
+          <li>
+            <h3>三维重建与配准</h3>
+            <p>使用 VGGT 或 COLMAP 重建，恢复米制尺度，以稳定区修正配准漂移。</p>
+          </li>
+          <li>
+            <h3>冲淤差分与量化</h3>
+            <p>在可比区域计算高程差，统计冲淤面积和体积，提取冲沟与坍塌候选区。</p>
+          </li>
+          <li>
+            <h3>报告与时相回看</h3>
+            <p>输出 HTML 报告，汇总变化图、分区对比、三维视图和可信度提示。</p>
+          </li>
+        </ol>
+        <a class="text-link" href="images/framework.png">查看系统框架图 <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+
+    <section class="wrap section validation-section" id="validation" aria-labelledby="validation-title">
+      <div class="section-heading">
+        <h2 id="validation-title">验证进展</h2>
+        <p>渲染照片基准使用有已知真值的两时相土箱场景，能检查三维重建到冲淤计量的整条流程。</p>
+      </div>
+      <p class="ablation"><strong>稳定区校正</strong>　含模拟漂移的合成试验中，末期冲刷估计由 1.51 L 提升到 2.68 L，真值为 3.16 L。 <a href="https://github.com/Zzz123bit/SlopeVision/blob/main/test_drift.py">复现实验</a></p>
+      <div class="validation-grid">
+        <div class="evidence">
+          <table aria-describedby="bench-note">
+            <caption>渲染照片基准 · 两时相</caption>
+            <thead>
+              <tr><th scope="col">重建后端</th><th scope="col">冲刷量偏差</th><th scope="col">测点深度 RMSE</th><th scope="col">平均 DEM 覆盖</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">VGGT</th><td>−91.3%</td><td>7.49 mm</td><td>100%</td></tr>
+              <tr><th scope="row">COLMAP + SGBM</th><td>−47.8%</td><td>3.15 mm</td><td>40.8%</td></tr>
+            </tbody>
+          </table>
+          <p id="bench-note">数据来自仓库已记录的基准。两个后端的覆盖范围和有效测点不同，VGGT 在该样例中明显低估浅层冲刷。</p>
+        </div>
+        <div class="validation-aside">
+          <h3>真实土箱精度验证待完成</h3>
+          <p>下一步用无变化复拍估计测量噪声，以已知体积的凹坑和独立深度测点检验误差，再用同范围同时间段的集沙数据校核净流失量。</p>
+          <a class="text-link" href="https://github.com/Zzz123bit/SlopeVision/tree/main/bench">查看验证方法 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="run-section" aria-labelledby="run-title">
+      <div class="wrap run-inner">
+        <div>
+          <h2 id="run-title">在本机运行</h2>
+          <p>使用自己的照片或仓库样例生成新报告。运行依赖和输入格式见项目说明。</p>
+        </div>
+        <div class="run-links">
+          <a class="button button-bright" href="https://github.com/Zzz123bit/SlopeVision#readme">查看项目说明 <span aria-hidden="true">↗</span></a>
+          <a class="button button-quiet" href="https://github.com/Zzz123bit/SlopeVision/blob/main/docs/%E6%95%B0%E6%8D%AE%E9%87%87%E9%9B%86%E8%A7%84%E8%8C%83.md">数据采集规范 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  </main>
+
+  <footer class="wrap footer">
+    <p>坡镜智安 <span>SlopeVision</span> · <a href="https://github.com/Zzz123bit/SlopeVision/blob/main/LICENSE">MIT License</a></p>
+    <p>三维报告需浏览器支持 WebGL。</p>
+  </footer>
+</body>
+</html>
