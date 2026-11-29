@@ -20,19 +20,22 @@ Truth file (JSON)
     {
       "session": "rendered_close",
       "baseline": "T0_0h",
-      "volume":        [{"epoch": "T1_0.5h", "erosion_L": 0.148, "method": "sediment trap: 200 g dry @1.35 g/cm3"}],
-      "depth_points":  [{"epoch": "T1_0.5h", "x": 0.32, "y": 0.61, "depth_mm": -18.0, "note": "ruler 1"}],
+      "volume":        [{"epoch": "T1_0.5h", "erosion_L": 0.148, "method": "known excavation volume"},
+                        {"epoch": "T1_0.5h", "net_loss_L": 0.120, "method": "sediment trap: 162 g dry @1.35 g/cm3"}],
+      "depth_points":  [{"epoch": "T1_0.5h", "x": 0.32, "y": 0.61, "z": 0.24, "depth_mm": -18.0, "note": "ruler 1"}],
       "gullies":       [{"epoch": "T1_0.5h", "length_m": 0.42, "width_m": 0.05}],
-      "collapses":     [{"epoch": "T1_0.5h", "x": 0.55, "y": 0.60, "depth_mm": -20.0}]
+      "collapses":     [{"epoch": "T1_0.5h", "x": 0.55, "y": 0.60, "z": 0.25, "depth_mm": -20.0}]
     }
 
 Conventions
 -----------
 * `depth_mm` is a signed elevation change: **negative = surface lowered (erosion)**, positive = deposition.
-* `x`, `y` are metres from the **board origin** - the corner you measured the markers from, the same frame
+* `x`, `y` and optional `z` (height of the reference point, default 0) are metres from the **board origin**, the same frame
   as layout.json. The pipeline rotates onto the fitted slope plane and re-origins the grid at the ROI corner,
   so the benchmark converts with the transform saved in dems.npz. `coord_mode` also accepts "roi" (already
   ROI-relative, as printed on the report figures) or "slope_abs".
+* `erosion_L` is gross erosion. `net_loss_L` is signed erosion minus deposition over the same area and period.
+  Use sediment-trap volume for net loss when the catchment and time span match the measured interval.
 * Every metric whose truth entry is absent is skipped and reported as "—", never silently scored.
 """
 import argparse
@@ -169,15 +172,15 @@ def to_roi_xy(x, y, coord_mode, roi, origin, R, z=0.0):
     "slope_abs": absolute slope-frame metres, shifted by the ROI origin.
     """
     if coord_mode == "board":
-        q = (np.array([x, y, z], float) - origin) @ R
+        q = (np.array([x, y, 0.0 if z is None else z], float) - origin) @ R
         return float(q[0]), float(q[1])
     if coord_mode == "slope_abs":
         return x - roi[0], y - roi[2]
     return x, y
 
 
-def sample(diff, cell, x, y, coord_mode, roi, origin, R):
-    x, y = to_roi_xy(x, y, coord_mode, roi, origin, R)
+def sample(diff, cell, x, y, coord_mode, roi, origin, R, z=0.0):
+    x, y = to_roi_xy(x, y, coord_mode, roi, origin, R, z)
     col = int(np.floor(x / cell))
     row = int(np.floor(y / cell))
     if not (0 <= row < diff.shape[0] and 0 <= col < diff.shape[1]):
@@ -186,9 +189,9 @@ def sample(diff, cell, x, y, coord_mode, roi, origin, R):
     return None if np.isnan(v) else float(v * 1000.0)
 
 
-def interval(res, epoch):
+def interval(res, epoch, baseline=None):
     for iv in res["intervals"]:
-        if iv["to"] == epoch:
+        if iv["to"] == epoch and (baseline is None or iv.get("from", baseline) == baseline):
             return iv
     return None
 
@@ -213,21 +216,39 @@ def score_backend(label, res, out_dir, truth, dt):
     rows = {"label": label, "out_dir": out_dir, "roi_m": roi, "cell_m": cell,
             "runtime_s": dt, "coverage_pct": float(np.mean([e["dem_coverage_pct"] for e in res["epochs"]])),
             "volume": [], "depth": [], "detect": []}
+    baseline_valid = np.isfinite(dems[names.index(baseline)])
+    rows["coverage"] = [
+        {"epoch": name, "common_coverage_pct": float(100 * (baseline_valid & np.isfinite(dem)).mean())}
+        for name, dem in zip(names, dems)
+        if name != baseline
+    ]
 
     for v in truth.get("volume", []):
-        iv = interval(res, v["epoch"])
+        iv = interval(res, v["epoch"], baseline)
         if iv is None:
             continue
-        t = float(v["erosion_L"])
-        m = float(iv["erosion_vol_L"])
-        rows["volume"].append({"epoch": v["epoch"], "meas_L": m, "true_L": t,
-                               "err_pct": 100.0 * (m - t) / t if t else float("nan"),
-                               "method": v.get("method", "")})
+        for group, truth_key, measured_key in (
+            ("volume", "erosion_L", "erosion_vol_L"),
+            ("net_loss", "net_loss_L", "net_loss_L"),
+        ):
+            if v.get(truth_key) is None or measured_key not in iv:
+                continue
+            t = float(v[truth_key])
+            m = float(iv[measured_key])
+            denominator = t if group == "volume" else abs(t)
+            no_relative_error = float("nan") if group == "volume" else None
+            rows.setdefault(group, []).append({
+                "epoch": v["epoch"], "meas_L": m, "true_L": t,
+                **({"err_L": m - t} if group == "net_loss" else {}),
+                "err_pct": 100.0 * (m - t) / denominator if denominator else no_relative_error,
+                "method": v.get("method", ""),
+            })
 
     by_epoch = {}
     for p in truth.get("depth_points", []):
         by_epoch.setdefault(p["epoch"], {"meas": [], "true": []})
-        val = sample(dod(dems, names, baseline, p["epoch"]), cell, p["x"], p["y"], coord_mode, roi, origin, R)
+        val = sample(dod(dems, names, baseline, p["epoch"]), cell, p["x"], p["y"], coord_mode, roi, origin, R,
+                     p.get("z", 0.0))
         if val is None:
             continue
         by_epoch[p["epoch"]]["meas"].append(val)
@@ -239,7 +260,7 @@ def score_backend(label, res, out_dir, truth, dt):
                         | {p["epoch"] for p in truth.get("depth_points", [])}
                         | {g["epoch"] for g in truth.get("gullies", [])}
                         | {c["epoch"] for c in truth.get("collapses", [])}):
-        iv = interval(res, epoch)
+        iv = interval(res, epoch, baseline)
         if iv is None:
             continue
         tg = [g for g in truth.get("gullies", []) if g["epoch"] == epoch]
@@ -252,7 +273,7 @@ def score_backend(label, res, out_dir, truth, dt):
         for c in tc:
             if c.get("x") is None or c.get("y") is None:
                 continue
-            tx, ty = to_roi_xy(float(c["x"]), float(c["y"]), coord_mode, roi, origin, R)
+            tx, ty = to_roi_xy(float(c["x"]), float(c["y"]), coord_mode, roi, origin, R, c.get("z", 0.0))
             for dc in det_c:
                 cx, cy = dc["centroid_m"]
                 tol = float(c.get("tol_m", 0.10))         # a blob's centroid moves with its 3 mm boundary
@@ -283,15 +304,33 @@ def fmt(v, nd=2, unit=""):
     return f"{v:.{nd}f}{unit}"
 
 
+def mean_absolute_volume_error(row, group):
+    errors = [abs(v["err_pct"]) for v in row.get(group, ()) if v["err_pct"] is not None and np.isfinite(v["err_pct"])]
+    return float(np.mean(errors)) if errors else None
+
+
 def write_tables(rows, out_dir):
     lines = ["# 精度对比（benchmark）", "",
              f"生成时间：{time.strftime('%Y-%m-%d %H:%M:%S')}", ""]
 
-    lines += ["## 1. 冲刷体积", "", "| 后端 | 时相 | 实测 (L) | 真值 (L) | 误差 | 真值来源 |", "|---|---|---|---|---|---|"]
-    for r in rows:
-        for v in r["volume"]:
-            lines.append(f"| {r['label']} | {v['epoch']} | {fmt(v['meas_L'], 3)} | {fmt(v['true_L'], 3)} | "
-                         f"{fmt(v['err_pct'], 1, '%')} | {v['method'] or '—'} |")
+    has_net_loss = any(r.get("net_loss") for r in rows)
+    headings = [("volume", "## 1. 冲刷体积")]
+    if has_net_loss:
+        lines += ["## 1. 体积", ""]
+        headings = [("volume", "### 冲刷体积"), ("net_loss", "### 净流失量")]
+    for group, heading in headings:
+        if has_net_loss and not any(r.get(group) for r in rows):
+            continue
+        net_column = "差值 (L) | " if group == "net_loss" else ""
+        lines += [heading, "", f"| 后端 | 时相 | 实测 (L) | 真值 (L) | {net_column}相对误差 | 真值来源 |",
+                  "|---|---|---|---|---|---|---|" if net_column else "|---|---|---|---|---|---|"]
+        for r in rows:
+            for v in r.get(group, ()):
+                difference = f"{fmt(v['err_L'], 3)} | " if net_column else ""
+                lines.append(f"| {r['label']} | {v['epoch']} | {fmt(v['meas_L'], 3)} | {fmt(v['true_L'], 3)} | "
+                             f"{difference}{fmt(v['err_pct'], 1, '%')} | {v['method'] or '—'} |")
+        if has_net_loss:
+            lines.append("")
 
     lines += ["", "## 2. 深度（测点对比）", "",
               "| 后端 | 时相 | 测点 n | 偏差 (mm) | MAE (mm) | RMSE (mm) | R² |", "|---|---|---|---|---|---|---|"]
@@ -310,13 +349,22 @@ def write_tables(rows, out_dir):
                          f"{d['collapse_meas']}/{d['collapse_true']}/{d['collapse_hits']} | "
                          f"{fmt(d['collapse_depth_err_mm'], 1)} mm |")
 
-    lines += ["", "## 4. 总览", "", "| 后端 | DEM 覆盖率 | 耗时 (s) | 体积误差 | 深度 RMSE |", "|---|---|---|---|---|"]
+    volume_headings = "冲刷体积误差 | 净流失量误差 | " if has_net_loss else "体积误差 | "
+    lines += ["", "## 4. 总览", "", f"| 后端 | DEM 覆盖率 | 耗时 (s) | {volume_headings}深度 RMSE |",
+              "|---|---|---|---|---|---|" if has_net_loss else "|---|---|---|---|---|"]
     for r in rows:
-        ve = [abs(v["err_pct"]) for v in r["volume"] if not np.isnan(v["err_pct"])]
+        erosion_error = fmt(mean_absolute_volume_error(r, "volume"), 1, "%")
+        net_loss_error = f"{fmt(mean_absolute_volume_error(r, 'net_loss'), 1, '%')} | " if has_net_loss else ""
         dr = [d["rmse_mm"] for d in r["depth"] if d.get("rmse_mm") is not None]
         lines.append(f"| {r['label']} | {fmt(r['coverage_pct'], 1, '%')} | "
-                     f"{fmt(r['runtime_s'], 0)} | {fmt(np.mean(ve), 1, '%') if ve else '—'} | "
+                     f"{fmt(r['runtime_s'], 0)} | {erosion_error} | {net_loss_error}"
                      f"{fmt(np.mean(dr), 2, ' mm') if dr else '—'} |")
+    if any(r.get("coverage") for r in rows):
+        lines += ["", "## 5. 与基准期共同 DEM 覆盖率", "",
+                  "| 后端 | 时相 | 共同有效网格占比 |", "|---|---|---|"]
+        for r in rows:
+            for c in r.get("coverage", ()):
+                lines.append(f"| {r['label']} | {c['epoch']} | {fmt(c['common_coverage_pct'], 1, '%')} |")
     lines.append("")
     open(os.path.join(out_dir, "table.md"), "w", encoding="utf-8").write("\n".join(lines))
     return lines
@@ -327,9 +375,11 @@ def write_csv(rows, out_dir):
         w = csv.writer(f)
         w.writerow(["backend", "kind", "epoch", "metric", "measured", "truth", "error", "unit"])
         for r in rows:
-            for v in r["volume"]:
-                w.writerow([r["label"], "volume", v["epoch"], "erosion_L", v["meas_L"], v["true_L"],
-                            v["err_pct"], "%"])
+            for group, metric in (("volume", "erosion_L"), ("net_loss", "net_loss_L")):
+                for v in r.get(group, ()):
+                    w.writerow([r["label"], "volume", v["epoch"], metric, v["meas_L"], v["true_L"], v["err_pct"], "%"])
+                    if group == "net_loss":
+                        w.writerow([r["label"], "volume", v["epoch"], "net_loss_diff_L", "", "", v["err_L"], "L"])
             for d in r["depth"]:
                 for k in ("bias_mm", "mae_mm", "rmse_mm", "r2"):
                     if k in d:
@@ -339,6 +389,9 @@ def write_csv(rows, out_dir):
                             d["gullies_true"], "", "count"])
                 w.writerow([r["label"], "detect", d["epoch"], "collapses", d["collapse_meas"],
                             d["collapse_true"], d["collapse_hits"], "count"])
+            for c in r.get("coverage", ()):
+                w.writerow([r["label"], "coverage", c["epoch"], "common_coverage_pct",
+                            c["common_coverage_pct"], "", "", "%"])
 
 
 def write_xlsx(rows, out_dir):
@@ -351,25 +404,40 @@ def write_xlsx(rows, out_dir):
     wb = Workbook()
     ws = wb.active
     ws.title = "总览"
-    ws.append(["后端", "DEM 覆盖率 %", "耗时 s", "体积误差 %", "深度 RMSE mm", "备注"])
+    has_net_loss = any(r.get("net_loss") for r in rows)
+    groups = [("volume", "体积", "体积误差 %")]
+    if has_net_loss:
+        groups = [("volume", "体积", "冲刷体积误差 %"), ("net_loss", "净流失量", "净流失量误差 %")]
+    ws.append(["后端", "DEM 覆盖率 %", "耗时 s", *[heading for _, _, heading in groups], "深度 RMSE mm", "备注"])
     for c in ws[1]:
         c.font = Font(bold=True)
     for r in rows:
-        ve = [abs(v["err_pct"]) for v in r["volume"] if not np.isnan(v["err_pct"])]
+        volume_errors = [mean_absolute_volume_error(r, group) for group, _, _ in groups]
         dr = [d["rmse_mm"] for d in r["depth"] if d.get("rmse_mm") is not None]
-        ws.append([r["label"], r["coverage_pct"], r["runtime_s"],
-                   float(np.mean(ve)) if ve else None, float(np.mean(dr)) if dr else None, r["out_dir"]])
-    ws2 = wb.create_sheet("体积")
-    ws2.append(["后端", "时相", "实测 L", "真值 L", "误差 %", "真值来源"])
-    for r in rows:
-        for v in r["volume"]:
-            ws2.append([r["label"], v["epoch"], v["meas_L"], v["true_L"], v["err_pct"], v["method"]])
+        ws.append([r["label"], r["coverage_pct"], r["runtime_s"], *volume_errors,
+                   float(np.mean(dr)) if dr else None, r["out_dir"]])
+    for group, sheet_name, _ in groups:
+        if has_net_loss and not any(r.get(group) for r in rows):
+            continue
+        ws2 = wb.create_sheet(sheet_name)
+        net_heading = ["差值 L"] if group == "net_loss" else []
+        ws2.append(["后端", "时相", "实测 L", "真值 L", *net_heading, "误差 %", "真值来源"])
+        for r in rows:
+            for v in r.get(group, ()):
+                difference = [v["err_L"]] if net_heading else []
+                ws2.append([r["label"], v["epoch"], v["meas_L"], v["true_L"], *difference, v["err_pct"], v["method"]])
     ws3 = wb.create_sheet("深度")
     ws3.append(["后端", "时相", "n", "偏差 mm", "MAE mm", "RMSE mm", "R2"])
     for r in rows:
         for d in r["depth"]:
             ws3.append([r["label"], d["epoch"], d.get("n", 0), d.get("bias_mm"), d.get("mae_mm"),
                         d.get("rmse_mm"), d.get("r2")])
+    if any(r.get("coverage") for r in rows):
+        coverage_sheet = wb.create_sheet("共同覆盖率")
+        coverage_sheet.append(["后端", "时相", "共同有效网格 %"])
+        for r in rows:
+            for c in r.get("coverage", ()):
+                coverage_sheet.append([r["label"], c["epoch"], c["common_coverage_pct"]])
     wb.save(os.path.join(out_dir, "accuracy.xlsx"))
 
 
@@ -384,34 +452,39 @@ def setup_font():
 
 
 def write_figures(rows, out_dir):
-    if not rows or not any(r["volume"] or r["depth"] for r in rows):
+    if not any(r["volume"] or r.get("net_loss") or r["depth"] for r in rows):
         return []
     plt = setup_font()
     made = []
     colors = ["#2f6c95", "#3f8b62", "#a4532f", "#6b4c9a"]
 
     # 1) measured vs truth volume, grouped by epoch
-    epochs = sorted({v["epoch"] for r in rows for v in r["volume"]})
-    if epochs:
+    for group, title, filename in (
+        ("volume", "冲刷体积", "fig_volume.png"),
+        ("net_loss", "净流失量", "fig_net_loss.png"),
+    ):
+        epochs = sorted({v["epoch"] for r in rows for v in r.get(group, ())})
+        if not epochs:
+            continue
         fig, ax = plt.subplots(figsize=(7.2, 4.2), dpi=160)
         width = 0.8 / (len(rows) + 1)
         x = np.arange(len(epochs))
         truth_vals = []
         for e in epochs:
-            t = next((v["true_L"] for r in rows for v in r["volume"] if v["epoch"] == e), np.nan)
+            t = next((v["true_L"] for r in rows for v in r.get(group, ()) if v["epoch"] == e), np.nan)
             truth_vals.append(t)
         ax.bar(x - 0.4 + width / 2, truth_vals, width, label="真值", color="#9aa7b4")
         for i, r in enumerate(rows):
-            vals = [next((v["meas_L"] for v in r["volume"] if v["epoch"] == e), np.nan) for e in epochs]
+            vals = [next((v["meas_L"] for v in r.get(group, ()) if v["epoch"] == e), np.nan) for e in epochs]
             ax.bar(x - 0.4 + width * (i + 1.5), vals, width, label=r["label"], color=colors[i % len(colors)])
         ax.set_xticks(x)
         ax.set_xticklabels(epochs)
-        ax.set_ylabel("累计冲刷体积 (L)")
-        ax.set_title("冲刷体积：实测 vs 独立真值")
+        ax.set_ylabel(f"累计{title} (L)")
+        ax.set_title(f"{title}：实测 vs 独立真值")
         ax.legend(frameon=False)
         ax.grid(axis="y", alpha=.25)
         fig.tight_layout()
-        p = os.path.join(out_dir, "fig_volume.png")
+        p = os.path.join(out_dir, filename)
         fig.savefig(p)
         plt.close(fig)
         made.append(p)
@@ -445,23 +518,33 @@ def write_figures(rows, out_dir):
         made.append(p)
     plt.close(fig)
 
-    # 3) summary bars: |volume error| and depth RMSE
+    # 3) summary bars: mean absolute relative volume errors and depth RMSE
     if rows:
-        fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.8), dpi=160)
+        volume_groups = [("volume", "体积相对误差")]
+        if any(r.get("net_loss") for r in rows):
+            volume_groups = [("volume", "冲刷体积相对误差"), ("net_loss", "净流失量相对误差")]
+            volume_groups = [(group, title) for group, title in volume_groups if any(r.get(group) for r in rows)]
+        panels = [
+            ([mean_absolute_volume_error(r, group) for r in rows], title, "%")
+            for group, title in volume_groups
+        ]
+        dr = [
+            [d["rmse_mm"] for d in r["depth"] if d.get("rmse_mm") is not None]
+            for r in rows
+        ]
+        panels.append(([float(np.mean(values)) if values else None for values in dr], "深度 RMSE", "mm"))
+        fig, axes = plt.subplots(1, len(panels), figsize=(4.6 * len(panels), 3.8), dpi=160)
         labels = [r["label"] for r in rows]
-        ve = [np.mean([abs(v["err_pct"]) for v in r["volume"]]) if r["volume"] else np.nan for r in rows]
-        dr = [np.mean([d["rmse_mm"] for d in r["depth"] if d.get("rmse_mm") is not None])
-              if any(d.get("rmse_mm") is not None for d in r["depth"]) else np.nan for r in rows]
-        for ax, vals, title, unit in ((axes[0], ve, "体积相对误差", "%"), (axes[1], dr, "深度 RMSE", "mm")):
+        for ax, (vals, title, unit) in zip(axes, panels):
             xs = np.arange(len(labels))
-            ax.bar(xs, [0 if np.isnan(v) else v for v in vals],
+            ax.bar(xs, [np.nan if v is None else v for v in vals],
                    color=[colors[i % len(colors)] for i in range(len(labels))])
             ax.set_xticks(xs)
             ax.set_xticklabels(labels, fontsize=9)
             ax.set_title(f"{title}（{unit}，越低越好）")
             ax.grid(axis="y", alpha=.25)
             for i, v in enumerate(vals):
-                if not np.isnan(v):
+                if v is not None:
                     ax.text(i, v, f"{v:.1f}", ha="center", va="bottom", fontsize=8)
         fig.tight_layout()
         p = os.path.join(out_dir, "fig_summary.png")
