@@ -1,121 +1,92 @@
 # 坡镜智安 SlopeVision
 
-Photos of a lab slope model, taken at several times -> metric 3D -> erosion / deposition / gully / collapse maps -> report.
+坡镜智安是面向室内土箱降雨试验的视觉量测原型，把同一坡面的多时相照片转换为米制三维模型，量化冲刷、堆积、冲沟和局部坍塌。采集时在土箱边框固定 ArUco 标志，处理后可在浏览器查看三维变化、分区指标和测量可信度。
 
-## Framework
+**[打开在线演示首页](https://zzz123bit.github.io/SlopeVision/)** · **[查看标准三维报告](https://zzz123bit.github.io/SlopeVision/report-standard.html)** · **[查看照片重建报告](https://zzz123bit.github.io/SlopeVision/report-photos.html)** · **[查看验证方法与结果](#验证进展)**
 
-![Framework](docs/images/framework.png)
+## 在线演示
 
-A marker board is what makes the result metric: every epoch is reconstructed in its own arbitrary frame, and the eight
-ArUco centres give the similarity transform (scale included) into one board frame. From there the pipeline is
-`recon.py` (per-epoch point cloud) -> `align.py` (marker frame + trimmed ICP) -> `dem.py` (slope plane, 5 mm grid) ->
-`register.py` (stable-zone constrained drift correction) -> `change.py` + `semantic.py` (differencing, noise threshold,
-gullies, collapses, per-zone volumes) -> `viz.py` (figures and the self-contained report). `service.py` exposes that same
-chain as a CLI, a REST API and the web page.
+| 报告 | 数据来源 | 可以看到什么 |
+| --- | --- | --- |
+| [标准三维报告](https://zzz123bit.github.io/SlopeVision/report-standard.html) | 合成降雨场景，4 个时相 | 转动坡面、切换时相、查看冲淤热图与防护分区。末期报告标出 3 条冲沟和 1 处坍塌候选区，估计冲刷体积 2.73 L、最大下切深度 25.6 mm。 |
+| [照片重建报告](https://zzz123bit.github.io/SlopeVision/report-photos.html) | 同一渲染土箱的两期影像，每期 6 张 | 查看 VGGT 重建保留的影像纹理、标志、三维坡面和配准质量。该样例的重建误差见下方验证结果。 |
+| [静态图表报告](https://zzz123bit.github.io/SlopeVision/report-flat.html) | 早期合成样例 | 查看平面变化图、剖面和时序曲线，适合打印或三维视图加载困难时使用。 |
 
-## Install
+在线报告已预先生成。单文件 HTML 可以下载并用浏览器离线打开，标准报告约 8 MB。三维面板需要 WebGL，静态图表可直接查看。处理新照片可使用本地网页、命令行或 REST API。 [本地运行](#本地运行)
 
-Python 3.12 (the version this was developed on). A CUDA GPU is only needed for the default VGGT backend — everything after
-reconstruction (DEM, change detection, gully / collapse analysis, report) runs on CPU.
-```
-pip install -r requirements.txt
-```
-Then pick a reconstruction backend (only one is needed):
-- **vggt** — default, needs PyTorch with CUDA. Clone the official repo next to this one and install it editable:
-  ```
-  git clone https://github.com/facebookresearch/vggt
-  pip install --no-deps -e ./vggt
-  pip install einops safetensors huggingface_hub
-  ```
-  Weights `facebook/VGGT-1B` download automatically on first use. An 8 GB GPU fits ~6 images per epoch (`--max-images`).
-- **colmap** — CPU, no weights, accurate but sparser coverage: `pip install pycolmap`
-- **omega** — gated weights: accept the licence on `facebook/VGGT-Omega`, then `huggingface-cli login`
+![标准合成降雨样例的三维交互报告](docs/images/demo-standard.png)
 
-`--backend npz` replays a reconstruction you already saved as per-epoch `.npz` files (`points` / `colors` / `markers`),
-so the analysis can be re-run without repeating reconstruction and without a GPU.
+## 技术方案
 
-## Demo
-**<https://zzz123bit.github.io/SlopeVision/>** — a collection of generated reports (interactive 3D, photo-textured, and the
-early flat version), straight HTML, no install and no backend.
+1. **恢复物理尺度**。在固定边框上布设 8 个已知坐标的 ArUco 标志。逐期重建点云，用标志中心求解相似变换，将各期统一到标志板的物理坐标系，再用截尾 ICP 微调。 [重建](slopevision/recon.py) · [标定与对齐](slopevision/align.py)
+2. **测量多时相变化**。拟合坡面坐标系并生成默认 5 mm 高程网格（DEM），用稳定区约束修正漂移。按稳健噪声阈值筛选高程差，积分得到冲刷和堆积体积。 [高程网格](slopevision/dem.py) · [稳定区配准](slopevision/register.py) · [高程差分析](slopevision/change.py)
+3. **报告变化与可信度**。用几何规则识别冲沟与局部坍塌，汇总不同防护分区的指标。输出包含三维表面、高程变化、时序曲线和可信度提示的单文件 HTML，并保存配套图表和 `results.json`。 [特征分析](slopevision/semantic.py) · [报告生成](slopevision/viz.py) · [报告版面](docs/images/report_overview.png)
 
-Run the same thing locally (no photos, no GPU):
-```
-python -m uvicorn slopevision.api:app --port 8000     # then open http://localhost:8000 and click "运行模拟演示"
-python test_synth.py                                  # CLI self-test with ground truth
-```
-The page ships six example runs: four synthetic scenarios (rain erosion, light rain, reconstruction drift, failed
-calibration) plus two photo runs over the bundled `examples/rendered_close` (VGGT needs a GPU; COLMAP + SGBM is CPU).
-
-The 3D panel colours the point cloud with the **original photo texture** the reconstruction came from, so you are
-looking at the reconstructed scene rather than a height map; a dropdown switches to elevation shading. Plotly is
-shipped inside `web/` instead of being loaded from a CDN, so the page works on a venue with no internet.
-
-![Web UI](docs/images/web_ui.png)
-
-## Output
-
-The `标准降雨冲刷过程` example — 4 epochs over 1.5 h, three gullies, one local collapse, bare soil on the left half of the
-slope and a protected cover on the right half:
+![从多期拍摄、标志板标定到冲刷巡检报告的技术框架](docs/images/framework.png)
 
 <p align="center">
-  <img src="docs/images/change_map.png" width="46%">
-  <img src="docs/images/timeline.png" width="52%">
+  <img src="docs/images/change_map.png" width="46%" alt="合成降雨样例的侵蚀与堆积分区">
+  <img src="docs/images/timeline.png" width="52%" alt="合成降雨样例的冲刷、堆积与下切深度时序">
 </p>
 
-Every run writes `report.html` next to its figures and `results.json`. The report opens with two interactive
-panels - the photo-textured reconstruction with an epoch slider, and the same surface coloured by elevation
-change with the detected gullies and collapses marked - then the static maps. Plotly is embedded, so the
-report stays one self-contained file (~8 MB) that works offline; WebGL is needed to see the 3D panels.
+## 验证进展
 
-![Report](docs/images/report_overview.png)
+| 数据与验证环节 | 当前结果 |
+| --- | --- |
+| **合成高程基线**，直接测分析链 | 三个变化时相的冲刷体积低估 13.5% 至 20.3%。加入模拟漂移时，稳定区校正把末期冲刷估计从 1.51 L 提升到 2.68 L（真值 3.16 L）。 [漂移试验](test_drift.py) |
+| **渲染土箱影像**，对比两套重建后端 | 已记录基准中，VGGT 的平均单期 DEM 覆盖率 100%，体积偏差 −91.3%，测点深度 RMSE 7.49 mm。COLMAP + SGBM 分别为 40.8%、−47.8%、3.15 mm。两者的覆盖范围和有效测点不同。 |
+| **第三方野外点云**，检查预配准输入的处理流程 | 已完成从导入点云到生成报告。样本帧与降雨记录缺少对应时间，目前只能确认流程可运行。 |
+| **自采真实土箱**，独立量测 | 待验证。计划分别对照已知体积标定坑、定点深度和集沙槽干重换算的净流失体积。 |
 
-## Validation
+体积偏差为 `(估计值 − 真值) / 真值`，负值表示低估。网格尺寸是分析参数。真实土箱测量精度需以独立真值验证。 [验证框架](docs/images/validation.png) · [可复现的基准与数据说明](bench/README.md) · [数据采集规范](docs/数据采集规范.md)
 
-![Validation layers](docs/images/validation.png)
+## 本地运行
 
-Four layers, each answering a different question, and each labelled with what it does **not** cover:
+建议使用 Python 3.12。在仓库根目录运行以下命令。合成样例不需要照片或 GPU。
 
-| Layer | Answers | Status |
-|---|---|---|
-| Synthetic baseline (no reconstruction) | How much error does the analysis chain itself carry? ~15% of the volume | done |
-| Rendered scene, two backends | How large is the reconstruction error? VGGT −91.3% / 7.5 mm at 100% coverage; COLMAP −47.8% / 3.2 mm at 41% | done |
-| Real soil-box trial | Absolute accuracy on real soil, against sediment-trap weighing | pending |
-| Third-party open data | Does the chain run on data someone else collected? It does; the frame times are unknown, so accuracy stays unclaimed | ran end to end |
-
-Two layers are complete, one ran end to end without establishing accuracy, and the real-soil trial is still
-pending. Every figure above is labelled with the data it came from; nothing here claims real-soil accuracy yet.
-
-## Benchmark
-
-`bench/benchmark.py` runs the same session through several reconstruction backends and scores the numbers
-against ground truth that does not come from the reconstruction, printing a table plus figures and an Excel
-sheet. A synthetic baseline needs neither photos nor a GPU:
-
+```bash
+python -m pip install -r requirements.txt
+python -m uvicorn slopevision.api:app --port 8000
 ```
+
+用浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)，点击 **运行模拟演示**。本地网页提供四种合成场景（标准降雨、轻度降雨、重建漂移、标定失败）和同一渲染土箱的两种照片重建方式。现场没有网络时可用本地网页运行合成样例，交互图表库随仓库提供。
+
+![本地网页中的样例选择、三维坡面和分析结果](docs/images/web_ui.png)
+
+### 照片重建后端
+
+- **VGGT**（默认）。安装支持 CUDA 的 PyTorch，再在仓库根目录执行以下命令。首次使用会下载 `facebook/VGGT-1B` 权重。仓库默认每期最多处理 6 张照片，以适应 8 GB 显存，可按显存和拍摄情况调整 `--max-images`。
+  ```bash
+  git clone https://github.com/facebookresearch/vggt
+  python -m pip install --no-deps -e ./vggt
+  python -m pip install einops safetensors huggingface_hub
+  ```
+- **COLMAP + SGBM**（`--backend colmap`）。使用 CPU，通过 COLMAP 求相机位姿，再以 OpenCV SGBM 做稠密匹配。依赖 `pycolmap` 已列在 `requirements.txt`。
+- **VGGT-Omega**（`--backend omega`）。先接受 `facebook/VGGT-Omega` 的权重许可，再用 `huggingface-cli login` 登录。
+- **缓存重放**（`--backend npz`）。使用已经保存的逐期 `.npz` 重建结果重跑分析。缓存包含 `points`、`colors`、`markers`。
+
+### 复现基准
+
+```bash
+python test_synth.py
 python bench/benchmark.py --synth --out bench/runs/synth
 ```
 
-The point is not a good-looking accuracy number: it is knowing **where the error comes from**. The synthetic
-run separates the analysis chain's own error (thresholding and 5 mm rasters eat roughly 15% of the volume)
-from reconstruction error, and the photo run shows the two backends failing in different ways. Real-data
-usage, the truth-file format and how to fill it from the lab protocol are in [bench/README.md](bench/README.md).
+基准脚本复用正式分析链，可在同一组输入上对比后端并生成表格、图片和长表指标。需要 Excel 输出时，额外安装 `openpyxl`。 [真值格式、运行参数与公开点云数据](bench/README.md)
 
-## Real data workflow
-1. `python make_markers.py` -> print `markers_sheet.png` at 100% scale. Glue the 8 markers on a rigid frame
-   around the soil box (not on the soil). Measure each marker CENTRE (m) and edit `layout_template.json` -> `layout.json`.
-2. Photo folders, one per epoch, name = `<label>_<hours>h`:
-   `data/s1/T0_0h/*.jpg`, `data/s1/T1_0.5h/*.jpg` ... 12-16 photos each, orbit the slope, ~70% overlap, >=3 markers visible
-   in several photos, fixed lighting, matte soil (no standing water: pause rain and drain before shooting).
-   Check a folder before a full run: `python check_photos.py data/s1/T0_0h --layout layout.json` (`--all` walks every epoch).
-3. Process: web UI (照片目录 field) or
-   `python -m slopevision.cli run --root data/s1 --layout layout.json [--backend vggt|colmap|omega|npz]`
-4. API: `POST /api/demo/synthetic`, `POST /api/jobs/folder {root, layout}`, `GET /api/jobs/{id}`, `GET /api/jobs/{id}/file/report.html`. Docs at `/docs`.
+### 处理自己的照片
 
-## Pipeline
-VGGT (feed-forward point maps) -> ArUco centres triangulated from the point maps -> Umeyama similarity to the marker frame
-(gives metric scale) -> trimmed ICP polish to epoch 0 -> slope-plane frame (RANSAC) -> DEM -> difference with robust noise
-threshold -> erosion/deposition regions, skeleton-based gully length/width, compact-collapse detection, per-zone protection
-comparison, deformation-rate map, rule-based triage, HTML report.
+1. 运行 `python make_markers.py`，按 100% 比例打印 `markers_sheet.png`，将 8 枚标志固定在土箱刚性边框。实测各标志**中心**坐标（单位 m），按 `layout_template.json` 填写 `layout.json`。
+2. 每个时相用一个子目录，命名形如 `data/s1/T0_0h/`、`data/s1/T1_0.5h/`。按采集规范每期拍摄 20–30 张，固定照明，相邻画面重叠 70% 以上，每张至少拍到 3 枚标志。用 `python check_photos.py data/s1/T0_0h --layout layout.json` 检查单期，或用 `python check_photos.py data/s1 --layout layout.json --all` 检查整场。 [完整采集流程与量测记录](docs/数据采集规范.md)
+3. 在本地网页输入照片目录，或在命令行指定后端运行。
+   ```bash
+   python -m slopevision.cli run --root data/s1 --layout layout.json --backend colmap
+   ```
+4. REST API 提供 `POST /api/demo/synthetic`、`POST /api/jobs/folder`（输入 `root`、`layout`）、`GET /api/jobs/{id}`、`GET /api/jobs/{id}/file/report.html`。本地服务启动后可查看 [接口文档](http://127.0.0.1:8000/docs)。
 
-## License
-MIT — see [LICENSE](LICENSE). Third-party code (VGGT, VGGT-Omega) is not vendored here and keeps its own licence.
+## 资料与许可
+
+- 模块职责、算法与技术选型。 [模块与技术框架](docs/模块与技术框架.md)
+- 实验设计、采集质量检查与测量记录。 [数据采集规范](docs/数据采集规范.md) · [试验记录简表](docs/试验记录简表.xlsx)
+- 申报书结构与待补验证证据。 [申报书大纲](docs/申报书大纲.md)
+- 仓库采用 MIT 许可。第三方重建代码和权重遵循各自许可。 [LICENSE](LICENSE)
