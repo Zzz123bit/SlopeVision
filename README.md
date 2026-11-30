@@ -108,6 +108,7 @@ python -m slopevision.cli run --root examples/rendered_close --layout examples/r
 ## 资料与许可
 
 - 模块职责、算法与技术选型。 [模块与技术框架](docs/模块与技术框架.md)
+- 缺少标注数据时的自监督方案与原型实验。 [自监督标注框架](docs/自监督标注框架.md)
 - 实验设计、采集质量检查与测量记录。 [数据采集规范](docs/数据采集规范.md) · [试验记录简表](docs/试验记录简表.xlsx)
 - 公开真实土箱数据、复现步骤和可验证范围。 [数据检索与核验](docs/真实土箱数据.md)
 - 申报书结构与待补验证证据。 [申报书大纲](docs/申报书大纲.md)
