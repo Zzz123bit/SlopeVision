@@ -29,7 +29,7 @@ FRAMES = 90
 DURATION = 90.0
 V_MAX = 3.20                                   # litres of material removed at the end of the run
 V_DEP = 0.18                                   # deposition as a fraction of erosion
-WARNING = {"rate_lps": 0.085, "hold_s": 2.0}
+WARNING = {"rate_mm_s": 0.85, "hold_s": 2.0}
 
 
 def smoothstep(a, b, t):
@@ -225,12 +225,16 @@ def build_series(frames=FRAMES, with_views=True, view_every=6):
     dt = DURATION / (frames - 1)
     rate = np.gradient(np.array(volumes), dt)
     rate = np.convolve(np.pad(rate, 1, mode="edge"), np.array([0.2, 0.6, 0.2]), "valid")
+    depth = np.array([f["m"]["max"] for f in out["frames"]])          # mm, cumulative scour depth
+    rate_mm = np.gradient(depth, dt)
+    rate_mm = np.convolve(np.pad(rate_mm, 1, mode="edge"), np.array([0.2, 0.6, 0.2]), "valid")
     for i, f in enumerate(out["frames"]):
         f["m"]["rate"] = round(float(rate[i]), 4)
+        f["m"]["rate_mm"] = round(float(rate_mm[i]), 3)
 
     trig, hold = None, 0.0
     for f in out["frames"]:
-        if f["m"]["rate"] >= WARNING["rate_lps"]:
+        if f["m"]["rate_mm"] >= WARNING["rate_mm_s"]:
             hold += dt
             if hold >= WARNING["hold_s"] - 1e-9:
                 trig = f["t"]
@@ -241,13 +245,20 @@ def build_series(frames=FRAMES, with_views=True, view_every=6):
     out["t"] = [f["t"] for f in out["frames"]]
     out["ero"] = [f["m"]["vol"] for f in out["frames"]]
     out["rate"] = [round(float(r), 4) for r in rate]
+    out["cum_mm"] = [f["m"]["max"] for f in out["frames"]]
+    out["rate_mm"] = [f["m"]["rate_mm"] for f in out["frames"]]
     out["meta"] = {"duration": DURATION, "frames": frames, "extent": EXTENT,
                    "view_n": VIEW_N, "dod_n": DOD_N, "cell_mm": round(CELL * 1000, 2),
                    "vmax": V_MAX, "start": time.strftime("%Y-%m-%d %H:%M:%S"),
-                   "phases": [{"from": 0, "to": 9, "name": "初期润湿"},
-                              {"from": 9, "to": 52, "name": "缓慢冲刷"},
-                              {"from": 52, "to": 72, "name": "冲刷加剧"},
-                              {"from": 72, "to": DURATION, "name": "局部坍塌"}]}
+                   "scenario": "样本方案 B · 中等雨强",
+                   "phases": [{"from": 0, "to": 9, "name": "降雨入渗 · 坡面润湿",
+                               "sub": "坡面初始形貌，标志清晰可见"},
+                              {"from": 9, "to": 52, "name": "分散产流 · 细沟发育",
+                               "sub": "坡面汇流，细沟逐渐连通"},
+                              {"from": 52, "to": 72, "name": "局部坍塌 · 坡脚堆积",
+                               "sub": "冲沟下切，坍塌坑张开"},
+                              {"from": 72, "to": DURATION, "name": "趋于稳定 · 坡形重塑",
+                               "sub": "雨强回落，坡面形态调整"}]}
     return out
 
 
@@ -257,7 +268,7 @@ if __name__ == "__main__":
     t0 = time.time()
     s = build_series()
     print("built", len(s["frames"]), "frames in", round(time.time() - t0, 1), "s")
-    print("ero", max(s["ero"]), "L; peak rate", max(s["rate"]), "; warning at", s["warning"]["time"])
+    print("ero", max(s["ero"]), "L; peak rate", max(s["rate"]), "L/s; peak mm/s", max(s["rate_mm"]), "; warning at", s["warning"]["time"])
     p = r"D:\cup claude use\workspace\video_probe\series.json"
     json.dump(s, open(p, "w", encoding="utf-8"), ensure_ascii=False)
     print("json", round(os.path.getsize(p) / 1e6, 2), "MB")

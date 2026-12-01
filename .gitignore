@@ -43,3 +43,6 @@ Thumbs.db
 /analysis/
 /aigc_math/
 /dsh_math/
+
+# 现场素材（不进仓库）
+/微信视频*.mp4

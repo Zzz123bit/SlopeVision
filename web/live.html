@@ -1,241 +1,246 @@
 <!doctype html>
 <html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>坡镜智安 · 实时监测看板</title>
+<title>降雨诱发冲刷 · 监测看板</title>
 <script src="/assets/plotly.min.js"></script>
 <style>
-  :root{--navy:#142f40;--teal:#1f635d;--ink:#172d37;--mute:#5a7488;--line:#dbe4ec;
-        --red:#c0392b;--amber:#c47f17;--bg:#eef2f5}
+  :root{--navy:#142f40;--teal:#1f635d;--ink:#172d37;--mute:#5f7787;--line:#d9e2e8;
+        --red:#b3261e;--amber:#c47f17;--bg:#f4f7f9}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","Segoe UI",sans-serif}
-  header{background:var(--navy);color:#fff;padding:12px 20px 11px;display:flex;align-items:flex-end;gap:16px}
-  header h1{margin:0;font-size:21px;letter-spacing:.5px}
-  header .sub{color:#9fb6c6;font-size:12px;margin-bottom:2px}
-  header .sim{margin-left:auto;background:#7a1f1a;color:#ffd9d4;font-size:12px;font-weight:700;
-              padding:5px 10px;border-radius:4px;letter-spacing:.5px}
-  main{max-width:1560px;margin:14px auto;padding:0 16px 18px;display:grid;gap:12px;
-       grid-template-columns:1.55fr 1fr;grid-template-rows:auto auto auto}
-  .panel{background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px 12px 12px;position:relative}
-  .panel h2{margin:0 0 6px;font-size:14px;color:var(--navy);display:flex;align-items:baseline;gap:8px}
-  .panel h2 b{color:var(--teal);font-size:13px}
+  header{background:#fff;border-bottom:2px solid var(--navy);padding:10px 22px;display:flex;
+         align-items:center;gap:14px}
+  header h1{margin:0;font-size:19px;color:var(--navy);letter-spacing:.3px}
+  header .sc{margin-left:14px;font-size:12px;color:var(--mute)}
+  header .right{margin-left:auto;display:flex;align-items:center;gap:12px}
+  header .t{font-size:17px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums}
+  header .tag{font-size:11.5px;font-weight:700;color:#8a1c15;background:#fdecea;border:1px solid #f0b6b0;
+              border-radius:3px;padding:3px 8px}
+  main{max-width:1480px;margin:12px auto 0;padding:0 16px 16px;display:grid;gap:12px;
+       grid-template-columns:1.42fr 1fr;grid-template-rows:auto auto}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:4px;padding:9px 12px 11px;position:relative}
+  .panel h2{margin:0 0 6px;font-size:15px;color:var(--navy);display:flex;gap:9px;align-items:baseline}
+  .panel h2 b{color:var(--navy);font-size:15px}
   .panel h2 .hint{font-size:11.5px;color:var(--mute);font-weight:400}
   #p1{grid-row:1/3}
-  #scene{width:100%;height:340px}
-  .ovl{position:absolute;z-index:5;font-size:12px;background:rgba(255,255,255,.86);border:1px solid var(--line);
-       border-radius:4px;padding:4px 9px}
-  .ovl.tl{left:24px;top:44px}
-  .ovl.tr{right:24px;top:44px;font-weight:700;color:var(--red)}
-  .ovl.tc{left:50%;transform:translateX(-50%);bottom:16px;color:var(--teal);font-weight:700}
-  #cam{width:100%;max-height:236px;object-fit:cover;border:1px solid var(--line);border-radius:4px;background:#2a2f35;display:block}
+  #scene{width:100%;height:540px}
+  .stage{position:absolute;left:22px;bottom:16px;z-index:5}
+  .stage b{display:block;font-size:17px;color:var(--red);letter-spacing:.4px}
+  .stage span{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+  .camrow{display:flex;align-items:center;gap:8px}
+  #cam{width:43%;border:1px solid var(--line);border-radius:3px;background:#e9eef2}
+  .arrow{color:var(--navy);font-size:20px;font-weight:700}
+  #dodMap{width:57%;height:176px}
   .cammeta{display:flex;gap:14px;font-size:11.5px;color:var(--mute);margin-top:5px}
   .cammeta b{color:var(--ink)}
-  #dod{width:100%;height:158px}
-  #chart{width:100%;height:158px}
-  .kpis{display:flex;gap:10px;margin:8px 0 0}
-  .kpi{flex:1;background:#f6f9fb;border:1px solid var(--line);border-radius:5px;padding:6px 9px}
-  .kpi span{display:block;font-size:11px;color:var(--mute)}
-  .kpi b{font-size:17px;color:var(--navy)}
-  .kpi b em{font-style:normal;font-size:11px;color:var(--mute);font-weight:400}
-  #p4{grid-column:1/3}
+  #chart{width:100%;height:232px}
+  .alertbar{margin-top:7px;background:#fdecea;border:1px solid #f0b6b0;color:#8a1c15;font-size:12.5px;
+            font-weight:700;border-radius:3px;padding:7px 10px;display:none}
+  .alertbar.on{display:block}
   .ctrl{grid-column:1/3;display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);
-        border-radius:6px;padding:9px 12px}
-  .ctrl button{background:var(--teal);color:#fff;border:0;border-radius:5px;padding:7px 15px;font-size:13px;
+        border-radius:4px;padding:8px 12px}
+  .ctrl button{background:var(--teal);color:#fff;border:0;border-radius:4px;padding:6px 14px;font-size:13px;
                cursor:pointer;font-weight:700}
   .ctrl button.ghost{background:#eef3f8;color:var(--navy);border:1px solid var(--line)}
   .ctrl input[type=range]{flex:1;accent-color:var(--teal)}
-  .ctrl .clock{font-variant-numeric:tabular-nums;font-size:13px;color:var(--navy);min-width:88px;font-weight:700}
+  .ctrl .clock{font-size:12.5px;color:var(--navy);min-width:92px;font-weight:700}
   .ctrl .spd{display:flex;gap:4px}
-  .ctrl .spd button{padding:5px 9px;font-size:12px;background:#eef3f8;color:var(--navy);border:1px solid var(--line);font-weight:400}
+  .ctrl .spd button{padding:4px 8px;font-size:12px;background:#eef3f8;color:var(--navy);
+                    border:1px solid var(--line);font-weight:400}
   .ctrl .spd button.on{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:700}
-  .banner{display:none;grid-column:1/3;background:#fdecea;border:1px solid #f0b6b0;color:#8e2a20;
-          border-radius:6px;padding:9px 13px;font-size:13px;font-weight:700}
-  .banner.on{display:block}
-  .foot{grid-column:1/3;color:var(--mute);font-size:11.5px;text-align:center;padding-top:2px}
-  #load{position:fixed;inset:0;background:rgba(238,242,245,.94);display:flex;align-items:center;
+  .foot{grid-column:1/3;color:var(--mute);font-size:11.5px;text-align:left;padding:0 2px}
+  #load{position:fixed;inset:0;background:rgba(244,247,249,.94);display:flex;align-items:center;
         justify-content:center;font-size:14px;color:var(--navy);z-index:50}
 </style></head>
 <body>
 <header>
-  <div>
-    <h1>降雨诱发边坡冲刷与形貌监测</h1>
-    <div class="sub">多时相三维重建 / 高程差分 / 冲淤量化 / 速率预警</div>
-  </div>
-  <div class="sim">模拟演示 · 非实测</div>
+  <h1>降雨诱发冲刷：视觉监测与失稳预警</h1>
+  <span class="sc" id="scenario"></span>
+  <div class="right"><span class="t" id="tbig">t = 0.0 s</span>
+    <span class="tag">模拟演示 · 非实测</span></div>
 </header>
-
 <div id="load">正在生成时间序列…</div>
 
 <main>
   <section class="panel" id="p1">
-    <h2><b>01</b> 冲刷—边坡模型试验 <span class="hint">三维坡面随降雨历时演化（竖向放大 3×）</span></h2>
+    <h2><b>01</b> 三维陡坡地质模型 <span class="hint">坡面随降雨历时演化（竖向放大 3×）</span></h2>
     <div id="scene"></div>
-    <div class="ovl tl">人工降雨 · 3D 打印坡面 · 8 标志</div>
-    <div class="ovl tr" id="phase">初期润湿</div>
-    <div class="ovl tc" id="tbig">t = 0.0 s</div>
+    <div class="stage"><b id="phase">降雨入渗</b><span id="phaseSub">坡面初始形貌</span></div>
   </section>
 
   <section class="panel">
-    <h2><b>02</b> 相机监测图像 <span class="hint">坡面纹理追踪</span></h2>
-    <img id="cam" alt="camera view">
-    <div class="cammeta"><span>帧号 <b id="fno">000</b></span><span>时刻 <b id="ft">0.0 s</b></span>
-      <span>相机 <b>固定机位</b></span></div>
-  </section>
-
-  <section class="panel">
-    <h2><b>03</b> 高程变化云图 <span class="hint">相对基准期 · mm</span></h2>
-    <div id="dod"></div>
-    <div class="kpis">
-      <div class="kpi"><span>累计冲刷</span><b id="k_ero">0.00 <em>L</em></b></div>
-      <div class="kpi"><span>U95 冲刷深度</span><b id="k_u95">0.0 <em>mm</em></b></div>
-      <div class="kpi"><span>最大下切</span><b id="k_max">0.0 <em>mm</em></b></div>
+    <h2><b>02</b> 相机监测与全场冲刷反演 <span class="hint">图像 → 累积冲刷</span></h2>
+    <div class="camrow">
+      <img id="cam" alt="camera view">
+      <span class="arrow">→</span>
+      <div id="dodMap"></div>
     </div>
+    <div class="cammeta"><span>帧号 <b id="fno">000</b></span><span>时刻 <b id="ft">0.0 s</b></span>
+      <span>色标 <b>累积冲刷 / mm</b></span></div>
   </section>
 
-  <section class="panel" id="p4">
-    <h2><b>04</b> 冲刷速率监测与预警 <span class="hint">速率 = 累计冲刷量的时间导数</span></h2>
+  <section class="panel">
+    <h2><b>03</b> 冲刷速率监测与预警 <span class="hint">速率 = 最大下切深度的时间导数</span></h2>
     <div id="chart"></div>
+    <div class="alertbar" id="warn"></div>
   </section>
 
-  <div class="banner" id="warn"></div>
   <div class="ctrl">
     <button id="play">▶ 播放</button>
     <button class="ghost" id="reset">⟲ 重置</button>
     <span class="clock" id="clock">0.0 / 90.0 s</span>
     <input type="range" id="seek" min="0" max="89" value="0" step="1">
-    <span class="spd" id="spd">
-      <button data-s="1">1×</button><button data-s="4" class="on">4×</button><button data-s="8">8×</button>
-    </span>
+    <span class="spd" id="spd"><button data-s="1">1×</button><button data-s="4" class="on">4×</button>
+      <button data-s="8">8×</button></span>
   </div>
-  <div class="foot">数据由 <code>slopevision/live.py</code> 合成生成，用于演示监测看板的呈现方式；不代表任何实测结果。</div>
+  <div class="foot">模拟演示，非实测；数值由 slopevision/live.py 合成，检测阈值与预警判据需按试验标定。</div>
 </main>
 
 <script>
-let S=null, F=0, playing=false, speed=4, timer=null, sceneGd=null, dodGd=null, chartGd=null;
+let S=null,F=0,playing=false,speed=4,timer=null,sceneGd=null,dodGd=null,chartGd=null;
 const $=id=>document.getElementById(id);
 const fmt=x=>x.toFixed(1);
 
 async function boot(){
-  const r = await fetch('/api/live/series');
-  S = await r.json();
+  const r=await fetch('/api/live/series');
+  S=await r.json();
   $('load').style.display='none';
-  $('seek').max = S.frames.length-1;
+  $('scenario').textContent=S.meta.scenario||'';
+  $('seek').max=S.frames.length-1;
   buildScene(); buildDod(); buildChart();
-  const q = new URLSearchParams(location.search);
-  if(q.get('t')){ F = Math.min(S.frames.length-1, Math.max(0, Math.round(parseFloat(q.get('t'))/S.meta.duration*(S.frames.length-1)))); }
+  const q=new URLSearchParams(location.search);
+  if(q.get('t')) F=Math.min(S.frames.length-1,Math.max(0,Math.round(parseFloat(q.get('t'))/S.meta.duration*(S.frames.length-1))));
   render(F);
   if(q.get('play')==='1') start();
 }
 
+/* ---------- 01 三维陡坡地质模型 ---------- */
 function buildScene(){
-  const f = S.frames[0], n = f.z.length;
-  const xs = [], ys = [];
-  for(let i=0;i<n;i++){ xs.push(-S.meta.extent/2 + S.meta.extent*i/(n-1)); ys.push(xs[i]); }
-  // vertical exaggeration for legibility (the page says so under the title)
-  const zz = f.z.map(r=>r.map(v=>v*3));
-  const flat = zz.flat();
-  const zmin = Math.min(...flat), zmax = Math.max(...flat);
-  sceneGd = $('scene');
-  Plotly.newPlot(sceneGd, [{
-    type:'surface', z:zz, x:xs, y:ys,
-    colorscale:[[0,'#5a3d22'],[0.25,'#7c5733'],[0.5,'#9c7348'],[0.75,'#c39a67'],[1,'#e8cfa4']],
-    cmin:zmin, cmax:zmax, showscale:false,
-    lighting:{ambient:.45, diffuse:.75, specular:.05, roughness:.98}
-  }], {
-    margin:{l:0,r:0,t:0,b:0}, scene:{
-      xaxis:{visible:false}, yaxis:{visible:false}, zaxis:{visible:false},
-      aspectratio:{x:1,y:1,z:.85}, bgcolor:'rgba(0,0,0,0)'
-    }, paper_bgcolor:'rgba(0,0,0,0)', displayModeBar:false
-  }, {displayModeBar:false, responsive:true});
+  const f=S.frames[0], n=f.z.length, ext=S.meta.extent, xs=[];
+  for(let i=0;i<n;i++) xs.push(-ext/2+ext*i/(n-1));
+  const zz=f.z.map(r=>r.map(v=>v*3));
+  const flat=zz.flat(), zmin=Math.min(...flat), zmax=Math.max(...flat);
+
+  // 岩基：坡面下方一层灰色基岩面
+  const base={type:'surface', x:[[-ext/2,ext/2],[-ext/2,ext/2]], y:[[-ext/2,-ext/2],[ext/2,ext/2]],
+              z:[[-0.09,-0.09],[-0.09,-0.09]],
+              colorscale:[[0,'#8d8f8b'],[1,'#c9cbc6']], showscale:false, hoverinfo:'skip'};
+
+  // 树木：坡面上方的几棵（树干 + 树冠）
+  const trees=[[-0.30,0.34],[-0.10,0.40],[0.16,0.30],[0.30,0.20],[-0.36,0.14]];
+  const tx=[],ty=[],tz=[],tx2=[],ty2=[],tz2=[];
+  trees.forEach(([px,py])=>{
+    const gi=Math.round((px+ext/2)/ext*(n-1)), gj=Math.round((py+ext/2)/ext*(n-1));
+    const base=zz[Math.max(0,Math.min(n-1,gj))][Math.max(0,Math.min(n-1,gi))];
+    tx.push(px);ty.push(py);tz.push(base);tx2.push(px);ty2.push(py);tz2.push(base+0.075);
+  });
+  const stems={type:'scatter3d',mode:'lines',x:[],y:[],z:[],line:{color:'#5a3f2a',width:4},
+               hoverinfo:'skip',showlegend:false};
+  for(let i=0;i<trees.length;i++){stems.x.push(tx[i],tx2[i],null);stems.y.push(ty[i],ty2[i],null);
+                                  stems.z.push(tz[i],tz2[i],null);}
+  const canopy={type:'scatter3d',mode:'markers',x:tx2,y:ty2,z:tz2,
+                marker:{size:7,color:'#3f7a45',symbol:'diamond'},hoverinfo:'skip',showlegend:false};
+
+  // 降雨：一串竖直短线
+  const rx=[],ry=[],rz=[];
+  let seed=7;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+  for(let i=0;i<90;i++){
+    const px=-ext/2+rnd()*ext, py=-ext/2+rnd()*ext, top=0.42+rnd()*0.16;
+    rx.push(px,px,null); ry.push(py,py-0.02,null); rz.push(top,top-0.075,null);
+  }
+  const rain={type:'scatter3d',mode:'lines',x:rx,y:ry,z:rz,line:{color:'rgba(120,160,190,0.55)',width:1.5},
+              hoverinfo:'skip',showlegend:false};
+
+  // 坡脚汇流：一条浅蓝色带
+  const stream={type:'surface',
+    x:[[ -ext/2, ext/2],[-ext/2, ext/2]], y:[[ext*0.40,ext*0.40],[ext*0.47,ext*0.47]],
+    z:[[-0.055,-0.055],[-0.055,-0.055]],
+    colorscale:[[0,'#2f7fa8'],[1,'#5fb3d1']], showscale:false, opacity:.85, hoverinfo:'skip'};
+
+  sceneGd=$('scene');
+  Plotly.newPlot(sceneGd,[
+    {type:'surface', z:zz, x:xs, y:xs,
+     colorscale:[[0,'#5a3d22'],[0.25,'#7c5733'],[0.5,'#9c7348'],[0.75,'#c39a67'],[1,'#e8cfa4']],
+     cmin:zmin, cmax:zmax, showscale:false,
+     lighting:{ambient:.5,diffuse:.8,specular:.05,roughness:.98}},
+    base, stream, stems, canopy, rain
+  ],{margin:{l:0,r:0,t:0,b:0},scene:{
+      xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
+      aspectratio:{x:1,y:1,z:.85}, bgcolor:'rgba(255,255,255,0)'},
+     paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false},{displayModeBar:false,responsive:true});
 }
 
+/* ---------- 02 全场冲刷反演 ---------- */
 function buildDod(){
-  dodGd = $('dod');
-  // negative = erosion -> red (matches the reports), positive = deposition -> blue
-  Plotly.newPlot(dodGd, [{
-    type:'heatmap', z:S.frames[0].dod,
-    colorscale:[[0,'#7f0000'],[0.15,'#d73027'],[0.4,'#fc8d59'],[0.5,'#f7f7f7'],
-                [0.6,'#91bfdb'],[0.85,'#4575b4'],[1,'#08306b']],
-    zmin:-60, zmax:60, showscale:true,
-    colorbar:{thickness:9, len:.95, tickfont:{size:9}, title:{text:'mm', side:'top', font:{size:10}}},
-    hovertemplate:'%{z:.1f} mm<extra></extra>'
-  }], {margin:{l:2,r:2,t:2,b:2}, paper_bgcolor:'#fff', plot_bgcolor:'#fff', displayModeBar:false},
-  {displayModeBar:false, responsive:true});
+  dodGd=$('dodMap');
+  Plotly.newPlot(dodGd,[{type:'heatmap', z:S.frames[0].dod.map(r=>r.map(v=>Math.max(0,-v))),
+    colorscale:[[0,'#440154'],[0.25,'#3b528b'],[0.5,'#21918c'],[0.75,'#5ec962'],[0.9,'#fde725'],[1,'#d94801']],
+    zmin:0, zmax:60, showscale:true,
+    colorbar:{thickness:8,len:.98,tickfont:{size:8},title:{text:'',side:'top'}}}],
+    {margin:{l:0,r:2,t:2,b:2},paper_bgcolor:'#fff',plot_bgcolor:'#fff',displayModeBar:false},
+    {displayModeBar:false,responsive:true});
 }
 
+/* ---------- 03 速率与预警 ---------- */
 function buildChart(){
-  chartGd = $('chart');
-  const warnT = S.warning.time;
-  const shapes = [];
-  if(warnT!==null) shapes.push({type:'line', x0:warnT, x1:warnT, yref:'paper', y0:0, y1:1,
-      line:{color:'#c0392b', width:1.5, dash:'dot'}});
-  Plotly.newPlot(chartGd, [
-    {x:S.t, y:S.ero, name:'累计冲刷 (L)', type:'scatter', mode:'lines', line:{color:'#1f635d', width:2.2},
-     fill:'tozeroy', fillcolor:'rgba(31,99,93,.10)'},
-    {x:S.t, y:S.rate, name:'冲刷速率 (L/s)', type:'scatter', mode:'lines', yaxis:'y2',
-     line:{color:'#c47f17', width:2}}
-  ], {
-    margin:{l:44,r:44,t:8,b:26}, paper_bgcolor:'#fff', plot_bgcolor:'#fff', displayModeBar:false,
-    hovermode:'x unified', shapes,
-    legend:{orientation:'h', x:0, y:1.18, font:{size:11}},
-    xaxis:{title:{text:'降雨历时 (s)', font:{size:11}}, gridcolor:'#eef2f5', range:[0,S.meta.duration]},
-    yaxis:{title:{text:'累计冲刷 (L)', font:{size:11}}, gridcolor:'#eef2f5', rangemode:'tozero'},
-    yaxis2:{title:{text:'速率 (L/s)', font:{size:11}}, overlaying:'y', side:'right', rangemode:'tozero',
-            showgrid:false},
-    annotations: warnT!==null ? [{x:warnT, y:1, yref:'paper', text:'预警触发 '+warnT.toFixed(1)+' s',
-        showarrow:false, font:{size:10, color:'#c0392b'}, xanchor:'left', yanchor:'bottom'}] : []
-  }, {displayModeBar:false, responsive:true});
+  chartGd=$('chart');
+  const rule=S.warning.rule.rate_mm_s, wt=S.warning.time;
+  const cy=S.rate_mm, ct=S.t;
+  // 触发时刻之后的高亮片段
+  const idx=wt!==null?ct.findIndex(x=>x>=wt):-1;
+  const shapes=[{type:'line',x0:0,x1:S.meta.duration,y0:rule,y1:rule,
+                 line:{color:'#b3261e',width:1.2,dash:'dot'}}];
+  if(wt!==null) shapes.push({type:'line',x0:wt,x1:wt,y0:0,y1:1,yref:'paper',
+                             line:{color:'#b3261e',width:1.6}});
+  const anns=[{x:S.meta.duration,y:rule,text:'示例阈值 '+rule.toFixed(2)+' mm/s',showarrow:false,
+               font:{size:10,color:'#b3261e'},xanchor:'right',yanchor:'bottom'}];
+  if(wt!==null) anns.push({x:wt,y:1,yref:'paper',text:'预警 '+wt.toFixed(2)+' s',showarrow:false,
+                           font:{size:10.5,color:'#b3261e'},xanchor:'left',yanchor:'top'});
+  Plotly.newPlot(chartGd,[
+    {x:ct,y:cy,mode:'lines',name:'冲刷速率 (mm/s)',line:{color:'#1f3b57',width:2.2},fill:'tozeroy',
+     fillcolor:'rgba(31,59,87,.08)'}],
+    {margin:{l:48,r:16,t:10,b:30},paper_bgcolor:'#fff',plot_bgcolor:'#fff',displayModeBar:false,
+     shapes, annotations:anns, showlegend:false,
+     xaxis:{title:{text:'时间 / s',font:{size:11}},gridcolor:'#eef2f5',range:[0,S.meta.duration],
+            zeroline:false},
+     yaxis:{title:{text:'冲刷速率 (mm/s)',font:{size:11}},gridcolor:'#eef2f5',rangemode:'tozero'}},
+    {displayModeBar:false,responsive:true});
 }
 
-function nearestView(i){
-  for(let k=i;k>=0;k--){ if(S.frames[k].view) return S.frames[k]; }
-  return S.frames[0];
-}
+function nearestView(i){for(let k=i;k>=0;k--){if(S.frames[k].view)return S.frames[k];}return S.frames[0];}
 
 function render(i){
-  F = Math.max(0, Math.min(S.frames.length-1, i));
-  const f = S.frames[F], n = f.z.length;
-  Plotly.restyle(sceneGd, {'z':[f.z]}, [0]);
-  Plotly.restyle(dodGd, {'z':[f.dod]}, [0]);
-  const v = nearestView(F);
-  const cam = $('cam');
-  if(v.view && cam.src !== v.view) cam.src = v.view;
-  $('fno').textContent = String(F).padStart(3,'0');
-  $('ft').textContent = fmt(f.t)+' s';
-  $('tbig').textContent = 't = '+fmt(f.t)+' s';
-  $('clock').textContent = fmt(f.t)+' / '+fmt(S.meta.duration)+' s';
-  $('k_ero').innerHTML = f.m.ero.toFixed(2)+' <em>L</em>';
-  $('k_u95').innerHTML = f.m.u95.toFixed(1)+' <em>mm</em>';
-  $('k_max').innerHTML = f.m.max.toFixed(1)+' <em>mm</em>';
-  const ph = S.meta.phases.filter(p=>f.t>=p.from-1e-9 && f.t<p.to+1e-9).pop();
-  $('phase').textContent = ph ? ph.name : S.meta.phases.slice(-1)[0].name;
-  $('seek').value = F;
-  // 时间标记
-  Plotly.relayout(chartGd, {'shapes[0]':{type:'line', x0:f.t, x1:f.t, yref:'paper', y0:0, y1:1,
-      line:{color:'#c0392b', width:f.t>=(S.warning.time??1e9)?2.4:1.2, dash:'dot'}}});
-  const w = $('warn');
-  if(S.warning.time!==null && f.t>=S.warning.time){
+  F=Math.max(0,Math.min(S.frames.length-1,i));
+  const f=S.frames[F];
+  Plotly.restyle(sceneGd,{'z':[f.z.map(r=>r.map(v=>v*3))]},[0]);
+  Plotly.restyle(dodGd,{'z':[f.dod.map(r=>r.map(v=>Math.max(0,-v)))]},[0]);
+  const v=nearestView(F);
+  if(v.view&&$('cam').src!==v.view)$('cam').src=v.view;
+  $('fno').textContent=String(F).padStart(3,'0');
+  $('ft').textContent=fmt(f.t)+' s';
+  $('tbig').textContent='t = '+fmt(f.t)+' s';
+  $('clock').textContent=fmt(f.t)+' / '+fmt(S.meta.duration)+' s';
+  const ph=S.meta.phases.filter(p=>f.t>=p.from-1e-9&&f.t<p.to+1e-9).pop()||S.meta.phases.slice(-1)[0];
+  $('phase').textContent=ph.name; $('phaseSub').textContent=ph.sub||'';
+  $('seek').value=F;
+  Plotly.relayout(chartGd,{'shapes[1]':{type:'line',x0:f.t,x1:f.t,y0:0,y1:1,yref:'paper',
+      line:{color:'#1f3b57',width:1}}});
+  const w=$('warn');
+  if(S.warning.time!==null&&f.t>=S.warning.time){
     w.classList.add('on');
-    w.textContent = '⚠ 冲刷失稳预警：速率 ≥ '+S.warning.rule.rate_lps+' L/s 持续 '+S.warning.rule.hold_s
-      +' s，于 '+S.warning.time.toFixed(2)+' s 触发 —— 对应局部坍塌阶段，建议加密观测';
-  } else {
-    w.classList.remove('on');
-  }
+    w.textContent='预警：冲刷速率 ≥ '+S.warning.rule.rate_mm_s+' mm/s 持续 '+S.warning.rule.hold_s
+      +' s，于 '+S.warning.time.toFixed(2)+' s 触发';
+  } else w.classList.remove('on');
 }
 
-function start(){ if(playing) return; playing=true; $('play').textContent='⏸ 暂停';
-  const dt = 1000/ (10*speed);
-  timer = setInterval(()=>{ let n=F+1; if(n>=S.frames.length){ n=0; } render(n); }, dt);
-}
-function pause(){ playing=false; clearInterval(timer); timer=null; $('play').textContent='▶ 播放'; }
-$('play').onclick = ()=> playing?pause():start();
-$('reset').onclick = ()=>{ pause(); render(0); };
-$('seek').oninput = e=>{ render(parseInt(e.target.value,10)); };
-$('spd').onclick = e=>{
-  const b = e.target.closest('button'); if(!b) return;
-  speed = parseInt(b.dataset.s,10);
-  [...$('spd').children].forEach(x=>x.classList.toggle('on', x===b));
-  if(playing){ pause(); start(); }
-};
+function start(){if(playing)return;playing=true;$('play').textContent='⏸ 暂停';
+  const dt=1000/(10*speed);timer=setInterval(()=>render(F+1>=S.frames.length?0:F+1),dt);}
+function pause(){playing=false;clearInterval(timer);timer=null;$('play').textContent='▶ 播放';}
+$('play').onclick=()=>playing?pause():start();
+$('reset').onclick=()=>{pause();render(0);};
+$('seek').oninput=e=>render(parseInt(e.target.value,10));
+$('spd').onclick=e=>{const b=e.target.closest('button');if(!b)return;speed=parseInt(b.dataset.s,10);
+  [...$('spd').children].forEach(x=>x.classList.toggle('on',x===b));if(playing){pause();start();}};
 boot();
 </script>
 </body></html>
