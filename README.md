@@ -62,6 +62,16 @@ python -m uvicorn slopevision.api:app --port 8000
 
 ![本地网页中的样例选择、三维坡面和分析结果](docs/images/web_ui.png)
 
+### 实时监测看板
+
+```bash
+python -m uvicorn slopevision.api:app --port 8000
+```
+
+打开 [http://127.0.0.1:8000/live](http://127.0.0.1:8000/live)。看板用 `slopevision/live.py` 生成的时间序列演示四块内容：三维坡面随降雨历时演化（可播放/拖动时间轴）、固定机位相机帧、相对基准期的高程变化云图与 U95 指标、冲刷速率曲线与失稳预警规则。数据是合成演示（页面标注“模拟演示 · 非实测”），用于展示监测看板的呈现方式；换成真实数据时，同一套 DEM 与差分结果可以直接驱动这些面板。
+
+### 照片重建后端
+
 ### 照片重建后端
 
 - **VGGT**（默认）。安装支持 CUDA 的 PyTorch，再在仓库根目录执行以下命令。首次使用会下载 `facebook/VGGT-1B` 权重。仓库默认每期最多处理 6 张照片，以适应 8 GB 显存，可按显存和拍摄情况调整 `--max-images`。

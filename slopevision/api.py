@@ -24,6 +24,45 @@ def index():
     return open(os.path.join(WEB, "index.html"), encoding="utf-8").read()
 
 
+@app.get("/live", response_class=HTMLResponse)
+def live_page():
+    """Monitoring-board demo: same layout language as the deck and the reports."""
+    return open(os.path.join(WEB, "live.html"), encoding="utf-8").read()
+
+
+_LIVE_CACHE = {}
+
+
+@app.get("/api/live/series")
+def live_series():
+    """Timeline for the monitoring board.
+
+    Building it costs about ten seconds (15 camera frames are ray-marched), so the JSON is cached on disk
+    and rebuilt automatically whenever slopevision/live.py changes.
+    """
+    import json
+    from fastapi.responses import JSONResponse, Response
+    from . import live
+
+    cache_dir = os.path.join(os.path.dirname(WEB), "workspace")
+    cache = os.path.join(cache_dir, "live_series.json")
+    try:
+        fresh = os.path.exists(cache) and os.path.getmtime(cache) >= os.path.getmtime(live.__file__)
+    except OSError:
+        fresh = False
+    if fresh:
+        with open(cache, encoding="utf-8") as f:
+            return Response(f.read(), media_type="application/json")
+    data = live.build_series()
+    try:
+        os.makedirs(cache_dir, exist_ok=True)
+        with open(cache, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+    except OSError:
+        pass
+    return JSONResponse(data)
+
+
 @app.get("/assets/{name}")
 def asset(name: str):
     """Serve files that sit next to index.html (plotly.min.js), so a demo venue without internet still works."""

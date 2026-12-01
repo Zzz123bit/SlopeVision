@@ -239,6 +239,7 @@ python -m uvicorn slopevision.api:app --port 8000</code></pre>
         <p class="run-hint">
           打开 <b>http://127.0.0.1:8000</b>，点「浏览…」选择会话目录，页面会先列出每个时相的照片数与时相时刻；
           也可以直接用 <code>?root=&lt;目录&gt;</code> 带路径打开。合成样例不需要 GPU，照片重建可选 VGGT（需 GPU）或 COLMAP + SGBM（纯 CPU）。
+          另有一个实时监测看板：<b>http://127.0.0.1:8000/live</b>，用同一套 DEM 与差分数据演示三维坡面演化、相机帧、变化云图与速率预警。
         </p>
       </div>
     </section>
