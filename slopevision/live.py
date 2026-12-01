@@ -118,7 +118,13 @@ class Renderer:
         d = uu[..., None] * x + vv[..., None] * y + z
         return d / np.linalg.norm(d, axis=-1, keepdims=True)
 
-    def render(self, height, color):
+    def render(self, height, color, base_z=-0.26, rock=True, sky=(86, 94, 104)):
+        """Render the scene as a **solid block**: soil top surface plus rock sides and base.
+
+        Treating the object as a volume rather than a single surface matters for two reasons: the board's 3D
+        panel should read as a geological block, and the reconstruction backend needs images of a solid body
+        (a sheet reconstructs into a sheet, with the background dragged along).
+        """
         import torch
         import torch.nn.functional as F
         device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -141,12 +147,14 @@ class Renderer:
             p = c + d * t[:, None]
             hh = sample(p[:, 0], p[:, 1])
             inside = (p[:, 0].abs() <= EXTENT / 2) & (p[:, 1].abs() <= EXTENT / 2)
-            m = (~seen) & inside & (p[:, 2] <= hh)
+            in_body = inside & (p[:, 2] <= hh) & (p[:, 2] >= base_z)
+            m = (~seen) & in_body
             seen = seen | m
             t_hit = torch.where(m, t, t_hit)
-            t = torch.where(seen, t, t + 0.005)
+            t = torch.where(seen, t, t + 0.004)
             if bool(seen.all()):
                 break
+
         t = t_hit
         p = c + d * t[:, None]
         miss = ~torch.isfinite(t) | (t > 1e8)
@@ -159,14 +167,29 @@ class Renderer:
         n = n / torch.linalg.norm(n, dim=-1, keepdim=True)
         light = torch.tensor([-0.42, -0.48, 0.77], dtype=torch.float32, device=device)
         light = light / light.norm()
-        shade = 0.38 + 0.62 * torch.clamp(n @ light, 0, 1)
+        top_shade = 0.42 + 0.58 * torch.clamp(n @ light, 0, 1)
+
         gx = ((p[:, 0] / EXTENT + 0.5) * 2 - 1).clamp(-1, 1).view(1, -1, 1)
         gy = ((p[:, 1] / EXTENT + 0.5) * 2 - 1).clamp(-1, 1).view(1, -1, 1)
-        tex = F.grid_sample(col[None], torch.stack([gx, gy], -1).view(1, -1, 1, 2),
-                            mode="bilinear", padding_mode="border", align_corners=False)[0, :, :, 0]
-        img = tex * shade[None, :]
-        sky = torch.tensor([86, 94, 104], dtype=torch.float32, device=device)[:, None]
-        img = torch.where(miss[None, :], sky, img)
+        top_tex = F.grid_sample(col[None], torch.stack([gx, gy], -1).view(1, -1, 1, 2),
+                                mode="bilinear", padding_mode="border", align_corners=False)[0, :, :, 0]
+
+        # rock side: horizontal strata banding, darker with depth
+        depth = (h0 - p[:, 2])                                   # how far below the top surface
+        band = torch.sin(depth * 220.0) * 0.5 + 0.5
+        rock_col = torch.stack([
+            torch.full_like(band, 150), torch.full_like(band, 146), torch.full_like(band, 138)])
+        rock_col = rock_col * (0.72 + 0.22 * band) * torch.clamp(1.0 + depth * 1.6, 0.55, 1.0)
+        side_shade = torch.clamp(0.62 + 0.38 * (d.view(-1, 3)[:, 2] * -1), 0.5, 1.0)
+        rock_col = rock_col * side_shade[None, :]
+
+        is_top = (depth < 0.004) & ~miss
+        img = torch.where(is_top[None, :], top_tex * top_shade[None, :], rock_col)
+        if not rock:
+            img = torch.where(is_top[None, :], top_tex * top_shade[None, :],
+                              torch.zeros_like(top_tex))
+        sky_t = torch.tensor(sky, dtype=torch.float32, device=device)[:, None]
+        img = torch.where(miss[None, :], sky_t, img)
         return img.clamp(0, 255).byte().cpu().numpy().reshape(3, self.h, self.w).transpose(1, 2, 0)
 
 
