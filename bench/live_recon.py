@@ -1,18 +1,22 @@
 # -*- coding: utf-8 -*-
-"""Reconstruct the live board's 3D scene with the photogrammetry backends.
+"""Reconstruct the live board's 3D scene at several moments of the erosion timeline.
 
-The board used to draw an analytic heightfield surface. This script instead renders the same scene from a
-ring of cameras (the images a field crew would take), runs the project's own VGGT/COLMAP reconstruction on
-them, and stores the resulting coloured point cloud for the board to display. That makes the 3D panel a
-reconstruction result rather than a plot of the generator's inner state.
+True per-frame reconstruction is not real time (VGGT costs ~25 s per epoch), so the board plays a set of
+reconstructed keyframes and switches between them as the timeline advances. Each keyframe goes through the
+same path a field survey would:
 
-Run:  python bench/live_recon.py --epoch 72 --views 10
-Out:  web/live_scene.npz   (points, colors, extent metadata)
-      workspace/live_views/ (the rendered photographs, kept for inspection)
+    render N photographs from a camera ring -> VGGT -> drop sky points -> level by the soil plane
+    -> ICP-align onto the first keyframe (independent runs land in different world frames)
+
+Run:  python bench/live_recon.py --epochs 0,15,30,45,60,75,90 --views 10
+Out:  web/live_scene_series.json  (base64 float32 xyz + uint8 rgb per keyframe)
+      web/live_scene.json         (the middle keyframe, kept for the single-cloud fallback)
 """
 import argparse
+import base64
 import json
 import os
+import shutil
 import sys
 import time
 
@@ -25,78 +29,50 @@ import numpy as np
 
 from slopevision import live
 
+SKY = np.array([86.0, 94.0, 104.0])
 
-def render_views(epoch_t, views, out_dir, width=640, height=480):
-    """Photographs of the scene from a ring of cameras - the input a field survey would provide."""
-    import torch
-    os.makedirs(out_dir, exist_ok=True)
+
+def scene_surface(epoch_t):
     x, y, z0 = live.base_surface()
     tex = live.textured_color(x, y)
     shapes, soil = live.unit_shapes(x, y)
     vol = live.volume_curve(epoch_t)
-    p = live.pit_progress(epoch_t)
-    shape = 0.72 * shapes["gully"] + 0.28 * p * shapes["pit"]
+    pit = live.pit_progress(epoch_t)
+    shape = 0.72 * shapes["gully"] + 0.28 * pit * shapes["pit"]
     if shape.sum() == 0:
         shape = shapes["gully"]
     d = (vol / 1000.0) * shape + (live.V_DEP * vol / 1000.0) * shapes["fan"]
-    h = z0 - d
+    return z0 - d, tex
 
+
+def render_views(epoch_t, views, out_dir, width=640, height=480):
+    os.makedirs(out_dir, exist_ok=True)
+    for f in os.listdir(out_dir):
+        if f.endswith(".png"):
+            os.remove(os.path.join(out_dir, f))
+    h, tex = scene_surface(epoch_t)
     radius, height_ = 1.55, 0.95
-    paths = []
     for i in range(views):
         az = np.deg2rad(20 + 320 * i / views)
         eye = (radius * np.sin(az), -radius * np.cos(az), height_)
         r = live.Renderer(eye=eye, target=(0.0, 0.0, 0.02), focal=330, width=width, height=height)
         img = r.render(h, tex)
-        path = os.path.join(out_dir, f"view_{i:02d}.png")
-        cv2.imwrite(path, cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
-        paths.append(path)
-        print(f"  rendered view {i} -> {os.path.basename(path)}", flush=True)
-    return paths, h
+        cv2.imwrite(os.path.join(out_dir, f"view_{i:02d}.png"),
+                    cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--epoch", type=float, default=72.0, help="timeline second whose surface to reconstruct")
-    ap.add_argument("--views", type=int, default=10)
-    ap.add_argument("--backend", default="vggt", choices=["vggt", "colmap"])
-    ap.add_argument("--max-points", type=int, default=42000)
-    args = ap.parse_args()
-
-    from slopevision import recon
-
-    views_dir = os.path.join(ROOT, "workspace", "live_views")
-    t0 = time.time()
-    print(f"[1/3] rendering {args.views} views at t={args.epoch}s", flush=True)
-    paths, h = render_views(args.epoch, args.views, views_dir)
-
-    print("[2/3] reconstructing", flush=True)
-    if args.backend == "vggt":
-        rec = recon.reconstruct_vggt(views_dir, max_images=args.views, max_width=392)
-    else:
-        from slopevision.recon_colmap import reconstruct_colmap
-        rec = reconstruct_colmap(views_dir)
+def level_and_filter(rec, n_points):
+    """Sky removal, levelling by the soil top, decimation. Returns (points, colours)."""
     pts = np.asarray(rec["points"], np.float32)
     cols = np.asarray(rec["colors"], np.uint8)
-    print(f"      {len(pts)} points in {time.time()-t0:.0f}s", flush=True)
-
-    # drop background: the renderer paints the sky a flat grey, and VGGT happily reconstructs it
     finite = np.isfinite(pts).all(1)
     pts, cols = pts[finite], cols[finite]
-    sky = np.array([86.0, 94.0, 104.0])
-    keep = np.linalg.norm(cols.astype(np.float32) - sky, axis=1) > 24.0
-    centre0 = pts[keep].mean(0) if keep.any() else pts.mean(0)
-    radius = np.linalg.norm(pts - centre0, axis=1)
+    keep = np.linalg.norm(cols.astype(np.float32) - SKY, axis=1) > 24.0
+    centre = pts[keep].mean(0) if keep.any() else pts.mean(0)
+    radius = np.linalg.norm(pts - centre, axis=1)
     keep &= radius < np.percentile(radius, 98.5)
     pts, cols = pts[keep], cols[keep]
-    print(f"      kept {len(pts)} object points after the background filter", flush=True)
-    if len(pts) > args.max_points:
-        idx = np.linspace(0, len(pts) - 1, args.max_points).astype(int)
-        pts, cols = pts[idx], cols[idx]
 
-    # orient for display: the soil top should be horizontal. The soil points are the brown ones, so fit a
-    # plane through them and rotate its normal onto +z. This is more reliable than PCA: a block is roughly
-    # cubic, so its principal axes are not meaningful, while "which way is up" is exactly where the soil is.
     r, g, b = cols[:, 0].astype(np.float32), cols[:, 1].astype(np.float32), cols[:, 2].astype(np.float32)
     brown = (r > 92) & (r > g + 6) & (r > b + 18)
     if brown.sum() > 200:
@@ -116,30 +92,97 @@ def main():
         else:
             R = np.eye(3) if cth > 0 else np.diag([1.0, -1.0, -1.0])
         pts = (pts - c0) @ R.T + c0
-        # the body must hang below the soil plane; if it sits above, the block is upside down
-        rel = pts - c0
-        if np.median(rel[:, 2]) > 0:
+        if np.median((pts - c0)[:, 2]) > 0:
             pts = np.stack([pts[:, 0], pts[:, 1], 2 * c0[2] - pts[:, 2]], 1)
-        print(f"      levelled the top face with {int(brown.sum())} soil points", flush=True)
 
-    # centre and normalise the display scale
-    centre = pts.mean(0)
-    p = pts - centre
-    span = float(np.percentile(np.abs(p), 99.5))
-    p = p / max(span, 1e-6)
+    if len(pts) > n_points:
+        idx = np.linspace(0, len(pts) - 1, n_points).astype(int)
+        pts, cols = pts[idx], cols[idx]
+    return pts.astype(np.float32), cols
 
-    out = os.path.join(ROOT, "web", "live_scene.npz")
-    np.savez_compressed(out, points=p.astype(np.float32), colors=cols.astype(np.uint8),
-                        meta=json.dumps({"backend": args.backend, "epoch": args.epoch,
-                                         "views": args.views, "centre": centre.tolist(),
-                                         "span": span}).encode())
-    out_json = os.path.join(ROOT, "web", "live_scene.json")
-    with open(out_json, "w", encoding="utf-8") as f:
-        json.dump({"points": np.round(p, 3).tolist(), "colors": cols.tolist(),
-                   "meta": {"backend": args.backend, "epoch": args.epoch, "views": args.views}},
+
+def _best_fit(a, b):
+    ca, cb = a.mean(0), b.mean(0)
+    H = (a - ca).T @ (b - cb)
+    U, _, Vt = np.linalg.svd(H)
+    R = Vt.T @ U.T
+    if np.linalg.det(R) < 0:
+        Vt[2, :] *= -1
+        R = Vt.T @ U.T
+    return R, cb - R @ ca
+
+
+def icp(src, dst, iters=30):
+    """Point-to-point ICP: independent VGGT runs land in different world frames, so every keyframe is
+    registered onto the first one before the board can interpolate or switch between them."""
+    from scipy.spatial import cKDTree
+    tree = cKDTree(dst)
+    cur = src.copy()
+    for _ in range(iters):
+        d, i = tree.query(cur)
+        keep = d < np.percentile(d, 80)
+        if keep.sum() < 50:
+            break
+        R, t = _best_fit(cur[keep], dst[i[keep]])
+        cur = cur @ R.T + t
+    return cur
+
+
+def _b64(arr):
+    return base64.b64encode(np.ascontiguousarray(arr).tobytes()).decode()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--epochs", default="0,15,30,45,60,75,90")
+    ap.add_argument("--views", type=int, default=10)
+    ap.add_argument("--points", type=int, default=18000)
+    args = ap.parse_args()
+    epochs = [float(v) for v in args.epochs.split(",") if v.strip()]
+
+    from slopevision import recon
+
+    views_dir = os.path.join(ROOT, "workspace", "live_views")
+    t0 = time.time()
+    frames, base_pts = [], None
+    base_centre = base_span = None
+    for k, t in enumerate(epochs):
+        print(f"[{k+1}/{len(epochs)}] t={t:g}s: rendering {args.views} views", flush=True)
+        render_views(t, args.views, views_dir)
+        rec = recon.reconstruct_vggt(views_dir, max_images=args.views, max_width=392)
+        pts, cols = level_and_filter(rec, args.points)
+        if base_pts is None:
+            base_centre = pts.mean(0)
+            base_span = float(np.percentile(np.abs(pts - base_centre), 99.5))
+            base_ref = pts[:: max(1, len(pts) // 6000)].copy()
+            base_pts = pts.copy()
+        else:
+            sub = pts[:: max(1, len(pts) // 6000)]
+            aligned = icp(sub, base_ref, iters=25)
+            R, tt = _best_fit(sub, aligned)
+            pts = pts @ R.T + tt
+        p = (pts - base_centre) / max(base_span, 1e-6)
+        frames.append({"t": t,
+                       "p": _b64(p.astype(np.float32)),
+                       "c": _b64(cols.astype(np.uint8)),
+                       "n": int(len(p))})
+        print(f"      {len(p)} points  ({time.time()-t0:.0f}s elapsed)", flush=True)
+
+    out = os.path.join(ROOT, "web", "live_scene_series.json")
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump({"meta": {"epochs": epochs, "views": args.views, "backend": "vggt"}, "frames": frames}, f)
+    print(f"saved {out}  {os.path.getsize(out)/1e6:.2f} MB")
+
+    # single-cloud fallback (middle keyframe) for older pages / the JSON the board used before
+    mid = frames[len(frames) // 2]
+    p = np.frombuffer(base64.b64decode(mid["p"]), np.float32).reshape(-1, 3)
+    c = np.frombuffer(base64.b64decode(mid["c"]), np.uint8).reshape(-1, 3)
+    out2 = os.path.join(ROOT, "web", "live_scene.json")
+    with open(out2, "w", encoding="utf-8") as f:
+        json.dump({"points": np.round(p, 3).tolist(), "colors": c.tolist(),
+                   "meta": {"backend": "vggt", "epoch": mid["t"], "views": args.views}},
                   f, separators=(",", ":"))
-    print(f"[3/3] saved {out}  {os.path.getsize(out)/1e6:.2f} MB  ({len(p)} points)")
-    print(f"      json {os.path.getsize(out_json)/1e6:.2f} MB")
+    print(f"saved {out2}  {os.path.getsize(out2)/1e6:.2f} MB")
 
 
 if __name__ == "__main__":

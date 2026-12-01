@@ -105,9 +105,30 @@
 
 <script>
 let S=null,F=0,playing=false,speed=4,timer=null,sceneGd=null,dodGd=null,chartGd=null;
-let CLOUD=null, sceneMode='cloud', surfaceTraces=null, surfaceLayout=null;
+let CLOUD=null, SERIES=null, CLOUD_DEC=null, sceneMode='cloud', surfaceTraces=null, surfaceLayout=null;
+let curKey=-1;
 const $=id=>document.getElementById(id);
 const fmt=x=>x.toFixed(1);
+const b64f=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
+               return new Float32Array(u.buffer);};
+const b64u=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
+               return u;};
+function decodeFrame(f){
+  if(f._xyz) return f;
+  const p=b64f(f.p), c=b64u(f.c), n=f.n;
+  const x=new Array(n), y=new Array(n), z=new Array(n), col=new Array(n);
+  for(let i=0;i<n;i++){
+    x[i]=p[3*i]; y[i]=p[3*i+1]; z[i]=p[3*i+2];
+    col[i]='rgb('+c[3*i]+','+c[3*i+1]+','+c[3*i+2]+')';
+  }
+  f._xyz={x,y,z,col}; return f;
+}
+function nearestKey(t){
+  if(!SERIES||!SERIES.frames||!SERIES.frames.length) return -1;
+  let best=0, bd=1e9;
+  SERIES.frames.forEach((f,i)=>{const d=Math.abs(f.t-t); if(d<bd){bd=d;best=i;}});
+  return best;
+}
 
 async function boot(){
   const r=await fetch('/api/live/series');
@@ -115,12 +136,18 @@ async function boot(){
   $('load').style.display='none';
   $('scenario').textContent=S.meta.scenario||'';
   $('seek').max=S.frames.length-1;
-  // 重建块体（VGGT，10 视图）；拿不到就退回解析曲面
+  // 多时相重建序列（每期一块），退化到单块，再退化到解析曲面
   try{
-    const cr=await fetch('/assets/live_scene.json');
-    if(cr.ok){ CLOUD=await cr.json(); }
-  }catch(e){ CLOUD=null; }
-  if(!CLOUD) sceneMode='surface';
+    const sr=await fetch('/assets/live_scene_series.json');
+    if(sr.ok){ SERIES=await sr.json(); }
+  }catch(e){ SERIES=null; }
+  if(!SERIES){
+    try{
+      const cr=await fetch('/assets/live_scene.json');
+      if(cr.ok){ CLOUD=await cr.json(); }
+    }catch(e){ CLOUD=null; }
+  }
+  if(!SERIES && !CLOUD) sceneMode='surface';
   const q0=new URLSearchParams(location.search);
   if(q0.get('mode')==='surface') sceneMode='surface';
   buildScene(); buildDod(); buildChart(); applyMode(sceneMode);
@@ -189,23 +216,48 @@ function buildScene(){
 
 /* 重建块体（VGGT 点云）与解析曲面的切换 */
 function applyMode(mode){
-  sceneMode = CLOUD ? mode : 'surface';
+  sceneMode = (SERIES || CLOUD) ? mode : 'surface';
   document.querySelectorAll('#sceneMode button').forEach(b=>
     b.classList.toggle('on', b.dataset.m===sceneMode));
-  if(sceneMode==='cloud' && CLOUD){
-    const p=CLOUD.points, c=CLOUD.colors;
-    const xs=p.map(q=>q[0]), ys=p.map(q=>q[1]), zs=p.map(q=>q[2]);
-    const trace={type:'scatter3d', mode:'markers', x:xs, y:ys, z:zs,
-      marker:{size:1.7, opacity:1, color:c.map(q=>`rgb(${q[0]},${q[1]},${q[2]})`), line:{width:0}},
-      hoverinfo:'skip', showlegend:false};
+  if(sceneMode==='cloud'){
+    let trace;
+    if(SERIES){
+      const f=decodeFrame(SERIES.frames[nearestKey(F)]);
+      curKey=nearestKey(F);
+      trace={type:'scatter3d',mode:'markers',x:f._xyz.x,y:f._xyz.y,z:f._xyz.z,
+             marker:{size:1.7,opacity:1,color:f._xyz.col,line:{width:0}},
+             hoverinfo:'skip',showlegend:false};
+    }else if(CLOUD){
+      const p=CLOUD.points, c=CLOUD.colors;
+      trace={type:'scatter3d',mode:'markers',x:p.map(q=>q[0]),y:p.map(q=>q[1]),z:p.map(q=>q[2]),
+             marker:{size:1.7,opacity:1,color:c.map(q=>`rgb(${q[0]},${q[1]},${q[2]})`),line:{width:0}},
+             hoverinfo:'skip',showlegend:false};
+    }
     Plotly.newPlot(sceneGd,[trace],{margin:{l:0,r:0,t:0,b:0},scene:{
         xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
         aspectmode:'cube', camera:{eye:{x:1.15,y:-1.25,z:0.85}}, bgcolor:'rgba(255,255,255,0)'},
        paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false},{displayModeBar:false,responsive:true});
+    if(SERIES){
+      const k=nearestKey(F), hint=$('sceneHint');
+      if(hint) hint.textContent='VGGT 重建 · '+SERIES.frames.length+' 个关键帧（当前 t='+SERIES.frames[k].t+' s）';
+    }
   } else {
     Plotly.newPlot(sceneGd, surfaceTraces, surfaceLayout, {displayModeBar:false,responsive:true});
     render(F);
   }
+}
+
+/* 时间轴前进时，重建块体切到最近的关键帧 */
+function updateCloudForTime(t){
+  if(!SERIES || sceneMode!=='cloud') return;
+  const idx=nearestKey(t);
+  if(idx===curKey) return;
+  curKey=idx;
+  const f=decodeFrame(SERIES.frames[idx]);
+  Plotly.restyle(sceneGd,{'x':[f._xyz.x],'y':[f._xyz.y],'z':[f._xyz.z],
+                          'marker.color':[f._xyz.col]},[0]);
+  const hint=$('sceneHint');
+  if(hint) hint.textContent='VGGT 重建 · '+SERIES.frames.length+' 个关键帧（当前 t='+f.t+' s）';
 }
 
 /* ---------- 02 全场冲刷反演 ---------- */
@@ -251,6 +303,7 @@ function render(i){
   F=Math.max(0,Math.min(S.frames.length-1,i));
   const f=S.frames[F];
   if(sceneMode==='surface') Plotly.restyle(sceneGd,{'z':[f.z.map(r=>r.map(v=>v*3))]},[0]);
+  updateCloudForTime(f.t);
   Plotly.restyle(dodGd,{'z':[f.dod.map(r=>r.map(v=>Math.max(0,-v)))]},[0]);
   const v=nearestView(F);
   if(v.view&&$('cam').src!==v.view)$('cam').src=v.view;
