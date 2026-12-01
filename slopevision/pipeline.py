@@ -107,6 +107,8 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
     save_clouds(prep, frame, out_dir)
     results["clouds"] = [f"cloud_{i}.ply" for i in range(len(prep))]
     results["report_html"] = viz.write_report(results, out_dir)
+    from . import board
+    results["board_html"] = board.write_board(dems, cmps, prep, cfg, results["figures"], out_dir, results=results)
     with open(os.path.join(out_dir, "results.json"), "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=1, default=_np)
     return results

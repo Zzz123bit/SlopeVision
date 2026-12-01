@@ -90,7 +90,7 @@
 <div id="out" style="display:none">
  <div class="card" id="exbanner" style="display:none"></div>
  <div class="card" id="warn" style="background:#ffe9e9;border-left:5px solid #d33"></div>
- <div class="card"><h3>结果摘要 <span id="risk"></span> <a id="rep" target="_blank" style="font-size:13px">打开完整报告</a></h3><div class="kpi" id="kpi"></div></div>
+ <div class="card"><h3>结果摘要 <span id="risk"></span> <a id="rep" target="_blank" style="font-size:13px">打开完整报告</a> <a id="board" target="_blank" style="font-size:13px;margin-left:10px">监测看板</a></h3><div class="kpi" id="kpi"></div></div>
  <div class="card"><h3>三维点云 (按时相切换) <span id="ctip" style="font-size:12px;color:#5a7488;font-weight:400"></span></h3>
   <label>时相 <input type="range" id="tslider" min="0" max="0" value="0" style="width:260px"> <span id="tlabel"></span></label>
   <label style="margin-left:14px">着色
@@ -235,6 +235,7 @@ function showVisual(){
 function show(){
   $('out').style.display='block';const iv=RES.intervals.at(-1);banner(iv);
   $('risk').innerHTML=`<span class="${iv.risk}">风险: ${iv.risk==='UNRELIABLE'?'测量不可信':iv.risk}</span>`;$('rep').href=F('report.html');
+  const bl=$('board');if(bl)bl.href=F('board.html');
   const W=iv.confidence.warnings;$('warn').style.display=W.length?'block':'none';
   $('warn').innerHTML=W.length?'<b>⚠ 可信度警告</b><ul>'+W.map(w=>`<li>${esc(w)}</li>`).join('')+'</ul>':'';
   const k=(a,b)=>`<div>${a}<b>${b}</b></div>`;
