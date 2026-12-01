@@ -144,7 +144,7 @@ def main():
 
     views_dir = os.path.join(ROOT, "workspace", "live_views")
     t0 = time.time()
-    frames, base_pts = [], None
+    frames, clouds, base_pts = [], [], None
     base_centre = base_span = None
     for k, t in enumerate(epochs):
         print(f"[{k+1}/{len(epochs)}] t={t:g}s: rendering {args.views} views", flush=True)
@@ -166,11 +166,35 @@ def main():
                        "p": _b64(p.astype(np.float32)),
                        "c": _b64(cols.astype(np.uint8)),
                        "n": int(len(p))})
+        clouds.append(np.asarray(p, np.float32))
         print(f"      {len(p)} points  ({time.time()-t0:.0f}s elapsed)", flush=True)
+
+    # adjacent-keyframe morph. Point-to-point matching is locally inconsistent: neighbouring points can be
+    # assigned to unrelated targets, and the block then looks like it explodes during the transition. So
+    # the displacement to the next keyframe is smoothed over each point's neighbourhood, which keeps the
+    # motion coherent while still bending the surface where it actually changed.
+    from scipy.spatial import cKDTree
+    links = []
+    for i in range(len(clouds) - 1):
+        A, B = clouds[i], clouds[i + 1]
+        tree_b = cKDTree(B)
+        _, nn = tree_b.query(A)
+        disp = B[nn] - A
+        tree_a = cKDTree(A)
+        k = min(24, len(A))
+        _, nbr = tree_a.query(A, k=k)
+        disp = disp[nbr].mean(axis=1)              # neighbourhood-averaged displacement field
+        scale = 20000.0
+        q = np.clip(disp * scale, -32000, 32000).astype(np.int16)
+        links.append({"a": i, "b": i + 1, "d": _b64(q), "scale": scale})
+        mag = np.linalg.norm(disp, axis=1)
+        print(f"      morph {i}->{i+1}  median |d| {np.median(mag):.4f}  "
+              f"p95 {np.percentile(mag, 95):.4f}", flush=True)
 
     out = os.path.join(ROOT, "web", "live_scene_series.json")
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"meta": {"epochs": epochs, "views": args.views, "backend": "vggt"}, "frames": frames}, f)
+        json.dump({"meta": {"epochs": epochs, "views": args.views, "backend": "vggt",
+                              "n": args.points}, "frames": frames, "links": links}, f)
     print(f"saved {out}  {os.path.getsize(out)/1e6:.2f} MB")
 
     # single-cloud fallback (middle keyframe) for older pages / the JSON the board used before

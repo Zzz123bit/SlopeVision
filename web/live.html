@@ -129,6 +129,33 @@ function nearestKey(t){
   SERIES.frames.forEach((f,i)=>{const d=Math.abs(f.t-t); if(d<bd){bd=d;best=i;}});
   return best;
 }
+/* 相邻关键帧之间的点插值：每帧点按预计算的最邻近对应关系移动 */
+function interpCloud(t){
+  const ts=SERIES.frames.map(f=>f.t);
+  let i=0;
+  while(i<ts.length-2 && t>ts[i+1]) i++;
+  const fa=decodeFrame(SERIES.frames[i]), fb=decodeFrame(SERIES.frames[i+1]);
+  const w=Math.max(0,Math.min(1,(t-ts[i])/Math.max(ts[i+1]-ts[i],1e-6)));
+  const n=fa.n, a=fa._xyz, b=fb._xyz;
+  if(w<=0.001) return {x:a.x, y:a.y, z:a.z, col:a.col, i, w:0};
+  if(w>=0.999) return {x:b.x, y:b.y, z:b.z, col:b.col, i:i+1, w:1};
+  // 位移场插值：每点沿邻域平滑后的位移移动到下一关键帧
+  let disp=null, scale=1;
+  if(SERIES.links && SERIES.links[i]) {
+    const L=SERIES.links[i];
+    if(!L._d) L._d=new Int16Array(b64u(L.d).buffer);
+    disp=L._d; scale=L.scale||1;
+  }
+  const x=new Array(n), y=new Array(n), z=new Array(n);
+  for(let k=0;k<n;k++){
+    if(disp){
+      x[k]=a.x[k]+w*disp[3*k]/scale;
+      y[k]=a.y[k]+w*disp[3*k+1]/scale;
+      z[k]=a.z[k]+w*disp[3*k+2]/scale;
+    }else{ x[k]=a.x[k]; y[k]=a.y[k]; z[k]=a.z[k]; }
+  }
+  return {x, y, z, col:a.col, i, w};
+}
 
 async function boot(){
   const r=await fetch('/api/live/series');
@@ -222,10 +249,10 @@ function applyMode(mode){
   if(sceneMode==='cloud'){
     let trace;
     if(SERIES){
-      const f=decodeFrame(SERIES.frames[nearestKey(F)]);
-      curKey=nearestKey(F);
-      trace={type:'scatter3d',mode:'markers',x:f._xyz.x,y:f._xyz.y,z:f._xyz.z,
-             marker:{size:1.7,opacity:1,color:f._xyz.col,line:{width:0}},
+      const c=interpCloud(F);
+      curKey=c.i;
+      trace={type:'scatter3d',mode:'markers',x:c.x,y:c.y,z:c.z,
+             marker:{size:1.7,opacity:1,color:c.col,line:{width:0}},
              hoverinfo:'skip',showlegend:false};
     }else if(CLOUD){
       const p=CLOUD.points, c=CLOUD.colors;
@@ -237,27 +264,33 @@ function applyMode(mode){
         xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
         aspectmode:'cube', camera:{eye:{x:1.15,y:-1.25,z:0.85}}, bgcolor:'rgba(255,255,255,0)'},
        paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false},{displayModeBar:false,responsive:true});
-    if(SERIES){
-      const k=nearestKey(F), hint=$('sceneHint');
-      if(hint) hint.textContent='VGGT 重建 · '+SERIES.frames.length+' 个关键帧（当前 t='+SERIES.frames[k].t+' s）';
-    }
+    if(SERIES) updateCloudHint(F);
   } else {
     Plotly.newPlot(sceneGd, surfaceTraces, surfaceLayout, {displayModeBar:false,responsive:true});
     render(F);
   }
 }
 
-/* 时间轴前进时，重建块体切到最近的关键帧 */
+function updateCloudHint(t){
+  const ts=SERIES.frames.map(f=>f.t);
+  let i=0; while(i<ts.length-2 && t>ts[i+1]) i++;
+  const hint=$('sceneHint');
+  if(!hint) return;
+  hint.textContent='VGGT 重建 · '+ts.length+' 个关键帧，相邻帧插值（'
+    +ts[i].toFixed(0)+'–'+ts[i+1].toFixed(0)+' s）';
+}
+
+/* 时间轴前进时，按相邻关键帧插值移动点云 */
+let lastMorph=0;
 function updateCloudForTime(t){
   if(!SERIES || sceneMode!=='cloud') return;
-  const idx=nearestKey(t);
-  if(idx===curKey) return;
-  curKey=idx;
-  const f=decodeFrame(SERIES.frames[idx]);
-  Plotly.restyle(sceneGd,{'x':[f._xyz.x],'y':[f._xyz.y],'z':[f._xyz.z],
-                          'marker.color':[f._xyz.col]},[0]);
-  const hint=$('sceneHint');
-  if(hint) hint.textContent='VGGT 重建 · '+SERIES.frames.length+' 个关键帧（当前 t='+f.t+' s）';
+  const now=performance.now();
+  if(now-lastMorph<60) return;          // cap at ~16 fps, restyle is not free
+  lastMorph=now;
+  const c=interpCloud(t);
+  Plotly.restyle(sceneGd,{'x':[c.x],'y':[c.y],'z':[c.z],
+                          'marker.color':[c.col]},[0]);
+  updateCloudHint(t);
 }
 
 /* ---------- 02 全场冲刷反演 ---------- */
