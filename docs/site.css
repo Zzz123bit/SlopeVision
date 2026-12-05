@@ -454,3 +454,15 @@ a:focus-visible { outline: 3px solid #558665; outline-offset: 5px; }
 .run-hint { margin: 0; color: #c8dccf; font-size: 14px; line-height: 1.7; }
 .run-hint b { color: #fff; font-weight: 700; }
 .run-hint code { background: #22392d; color: #dff5cf; padding: 1px 6px; border-radius: 4px; }
+
+/* 实时监测看板 */
+.board-layout { display: grid; grid-template-columns: 1.45fr 1fr; gap: 22px; align-items: start; }
+.board-video { margin: 0; }
+.board-video video { display: block; width: 100%; aspect-ratio: 1.44; object-fit: cover;
+                     background: #0f2433; border: 1px solid var(--rule); border-radius: 8px; }
+.board-video figcaption { margin-top: 9px; font-size: 12.5px; color: var(--muted); }
+.board-points { display: flex; flex-direction: column; gap: 12px; }
+.board-point { border: 1px solid var(--rule); border-radius: 8px; background: #fff; padding: 14px 16px; }
+.board-point h3 { margin: 2px 0 6px; font-size: 17px; line-height: 1.4; }
+.board-point p:not(.sample-type) { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.65; }
+@media (max-width: 900px) { .board-layout { grid-template-columns: 1fr; } }

@@ -18,6 +18,7 @@
       </a>
       <nav aria-label="主要导航">
         <a href="#demos">演示报告</a>
+        <a href="#board">监测看板</a>
         <a href="#method">技术路线</a>
         <a href="#validation">验证进展</a>
         <a class="repo-link" href="https://github.com/Zzz123bit/SlopeVision">GitHub <span aria-hidden="true">↗</span></a>
@@ -156,6 +157,39 @@
           <span>COLMAP + SGBM 渲染照片重建</span>
         </a></li>
       </ul>
+    </section>
+
+    <section class="wrap section board-section" id="board" aria-labelledby="board-title">
+      <div class="section-heading">
+        <h2 id="board-title">实时监测看板</h2>
+        <p>同一套 DEM 与差分结果驱动的四面板监测界面：三维重建块体随降雨历时演化、机位图像与全场冲刷反演、冲刷速率与失稳预警。看板需要本地服务运行（<code>python -m uvicorn slopevision.api:app --port 8000</code>，打开 <code>http://127.0.0.1:8000/live</code>）；下面是它的录屏。</p>
+      </div>
+      <div class="board-layout">
+        <figure class="board-video">
+          <video controls muted loop playsinline preload="metadata" poster="images/live-board-poster.jpg">
+            <source src="media/live-board-demo.mp4" type="video/mp4">
+            你的浏览器不支持内嵌视频，可<a href="media/live-board-demo.mp4">直接下载</a>。
+          </video>
+          <figcaption>录屏 11.5 秒，覆盖 0–90 s 降雨历时。模拟演示，非实测数据。</figcaption>
+        </figure>
+        <div class="board-points">
+          <article class="board-point">
+            <p class="sample-type">01 · 三维</p>
+            <h3>重建出来的块体</h3>
+            <p>多视角照片经 VGGT 重建为彩色点云，共 6 个关键帧；相邻帧用平滑位移场插值，播放时块体连续变形，而不是硬切。</p>
+          </article>
+          <article class="board-point">
+            <p class="sample-type">02 · 反演</p>
+            <h3>相机图像 → 全场冲刷</h3>
+            <p>同一时刻的机位图像与累计冲刷云图并排对照，色标 0–60 mm，红为冲刷集中区。</p>
+          </article>
+          <article class="board-point">
+            <p class="sample-type">03 · 预警</p>
+            <h3>速率阈值与触发时刻</h3>
+            <p>速率由最大下切深度求导，超过示例阈值并持续 2 s 即触发预警（本样例 58.65 s），阈值需按试验标定。</p>
+          </article>
+        </div>
+      </div>
     </section>
 
     <section class="method-section" id="method" aria-labelledby="method-title">
