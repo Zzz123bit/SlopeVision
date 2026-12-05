@@ -140,6 +140,8 @@ def main():
     ap.add_argument("--frames", type=int, default=150)
     ap.add_argument("--fps", type=float, default=10.0)
     ap.add_argument("--out", default=os.path.join(ROOT, "output", "flow"))
+    ap.add_argument("--emit-board", action="store_true",
+                    help="also write web/live_flow.json for the /live board (fields base64-encoded)")
     args = ap.parse_args()
 
     out_dir = args.out
@@ -248,6 +250,48 @@ def main():
                    "rate_true": true_rate.round(3).tolist(), "rate_rec": rec_rate.round(3).tolist()},
                   f, ensure_ascii=False, indent=1)
     print("saved", png, "and flow-bench.json")
+
+    if args.emit_board:
+        emit_board(res, frames, fps=args.fps, out=os.path.join(ROOT, "web", "live_flow.json"))
+        print("board asset: web/live_flow.json")
+
+
+def emit_board(res, frames, fps, out, view_every=5, view_px=320):
+    """Write the payload the /live board consumes when its source is switched to the flow track.
+
+    Fields are uint16 at 1/10 mm (base64) so 150 frames still fit in about a megabyte; camera frames are
+    JPEG thumbnails sampled every `view_every` frames, as the board's image panel expects.
+    """
+    import base64
+
+    fr_out = []
+    for k, f in enumerate(res["frames"]):
+        field = np.asarray(f["field"], np.float32)          # mm, already downsampled by flow.invert
+        q = np.clip(field * 10, 0, 65535).astype(np.uint16)
+        item = {"t": round(float(f["t"]), 2), "u95": round(float(f["u95"]), 2),
+                "rate": round(float(f["rate"]), 3), "peak": round(float(f["peak"]), 2),
+                "w": 10,
+                "f": base64.b64encode(q.tobytes()).decode()}
+        if k % view_every == 0 and k < len(frames):
+            img = frames[k]
+            h, w = img.shape[:2]
+            s = view_px / max(w, h)
+            small = cv2.resize(img, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
+            ok, enc = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), 72])
+            if ok:
+                item["view"] = "data:image/jpeg;base64," + base64.b64encode(enc.tobytes()).decode()
+        fr_out.append(item)
+
+    payload = {"meta": {"source": "flow", "label": "位移反演回放（合成基准）",
+                        "duration": res["meta"].get("duration", fr_out[-1]["t"]),
+                        "fps": fps, "n_frames": len(fr_out), "mm_per_px": res["meta"]["mm_per_px"],
+                        "board_mm": SIDE_MM, "view_px": view_px,
+                        "warning": res["warning"]["rule"]},
+               "warning": res["warning"],
+               "frames": fr_out}
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    print("saved", out, round(os.path.getsize(out) / 1e6, 2), "MB")
 
 
 if __name__ == "__main__":

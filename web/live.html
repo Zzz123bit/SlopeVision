@@ -9,13 +9,17 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","Segoe UI",sans-serif}
   header{background:#fff;border-bottom:2px solid var(--navy);padding:10px 22px;display:flex;
-         align-items:center;gap:14px}
+         align-items:center;gap:14px;flex-wrap:wrap}
   header h1{margin:0;font-size:19px;color:var(--navy);letter-spacing:.3px}
-  header .sc{margin-left:14px;font-size:12px;color:var(--mute)}
+  header .sc{font-size:12px;color:var(--mute)}
   header .right{margin-left:auto;display:flex;align-items:center;gap:12px}
   header .t{font-size:17px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums}
   header .tag{font-size:11.5px;font-weight:700;color:#8a1c15;background:#fdecea;border:1px solid #f0b6b0;
               border-radius:3px;padding:3px 8px}
+  .srctabs{display:flex;gap:4px;margin-left:6px}
+  .srctabs button{font-size:12px;padding:4px 10px;border:1px solid var(--line);background:#eef3f8;
+                  color:var(--navy);border-radius:4px;cursor:pointer}
+  .srctabs button.on{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:700}
   main{max-width:1480px;margin:12px auto 0;padding:0 16px 16px;display:grid;gap:12px;
        grid-template-columns:1.42fr 1fr;grid-template-rows:auto auto}
   .panel{background:#fff;border:1px solid var(--line);border-radius:4px;padding:9px 12px 11px;position:relative}
@@ -34,8 +38,8 @@
   .phasebar i.warn{background:var(--red)}
   .phasebar em{font-style:normal;font-size:11px;color:var(--mute);margin-left:4px}
   .camrow{display:flex;align-items:center;gap:8px}
-  .camwrap img{width:100%;display:block;border:1px solid var(--line);border-radius:3px;background:#e9eef2}
   .camwrap{position:relative;width:43%}
+  .camwrap img{width:100%;display:block;border:1px solid var(--line);border-radius:3px;background:#e9eef2}
   .camwrap .roi{position:absolute;left:18%;top:16%;width:64%;height:66%;
                 border:1.5px dashed rgba(179,38,30,.9);border-radius:2px;pointer-events:none}
   .camwrap .roitag{position:absolute;left:18%;top:calc(16% - 16px);font-size:10px;color:#b3261e;font-weight:700}
@@ -71,15 +75,19 @@
 <body>
 <header>
   <h1>降雨诱发冲刷：视觉监测与失稳预警</h1>
+  <span class="srctabs" id="srcTabs">
+    <button data-src="sim" class="on">模拟演示</button>
+    <button data-src="flow">位移反演回放</button>
+  </span>
   <span class="sc" id="scenario"></span>
   <div class="right"><span class="t" id="tbig">t = 0.0 s</span>
-    <span class="tag">模拟演示 · 非实测</span></div>
+    <span class="tag" id="srctag">模拟演示 · 非实测</span></div>
 </header>
 <div id="load">正在生成时间序列…</div>
 
 <main>
   <section class="panel" id="p1">
-    <h2><b>01</b> 三维土箱试验模型 <span class="hint" id="sceneHint">实体块体 · 高程场网格</span>
+    <h2><b>01</b> <span id="t1">三维土箱试验模型</span> <span class="hint" id="sceneHint">实体块体 · 高程场网格</span>
       <span id="sceneMode" style="margin-left:auto">
         <button data-m="mesh" class="on">实体块体</button>
         <button data-m="cloud">重建点云</button>
@@ -90,7 +98,7 @@
   </section>
 
   <section class="panel">
-    <h2><b>02</b> 相机监测与全场冲刷反演 <span class="hint">机位图像 → 累计冲刷云图</span></h2>
+    <h2><b>02</b> <span id="t2">相机监测与全场冲刷反演</span> <span class="hint" id="h2hint">机位图像 → 累计冲刷云图</span></h2>
     <div class="camrow">
       <div class="camwrap"><img id="cam" alt="camera view">
         <span class="roi"></span><span class="roitag">监测区域</span></div>
@@ -98,18 +106,18 @@
       <div id="dodMap"></div>
     </div>
     <div class="kpis">
-      <div class="k"><span>U95 冲刷深度</span><b id="k_u95">0.0<em>mm</em></b></div>
+      <div class="k"><span id="k1lab">U95 冲刷深度</span><b id="k_u95">0.0<em>mm</em></b></div>
       <div class="k"><span>瞬时速率</span><b id="k_rate">0.00<em>mm/s</em></b></div>
-      <div class="k"><span>累计冲刷</span><b id="k_ero">0.00<em>L</em></b></div>
+      <div class="k"><span id="k3lab">累计冲刷</span><b id="k_ero">0.00<em>L</em></b></div>
     </div>
     <div class="cammeta"><span>帧号 <b id="fno">000</b></span><span>时刻 <b id="ft">0.0 s</b></span>
-      <span>色标 <b>累积冲刷 / mm</b></span></div>
+      <span>色标 <b id="cbname">累积冲刷 / mm</b></span></div>
   </section>
 
   <section class="panel">
-    <h2><b>03</b> 冲刷速率监测与预警 <span class="hint">速率 = 最大下切深度的时间导数</span></h2>
+    <h2><b>03</b> <span id="t3">冲刷速率监测与预警</span> <span class="hint" id="h3hint">速率 = 最大下切深度的时间导数</span></h2>
     <div id="chart"></div>
-    <div class="alertbar" id="warn">监测中：尚未触发预警（判据：速率 ≥ 示例阈值并持续 2 s）</div>
+    <div class="alertbar" id="warn">监测中：尚未触发预警</div>
   </section>
 
   <div class="ctrl">
@@ -120,65 +128,108 @@
     <span class="spd" id="spd"><button data-s="1">1×</button><button data-s="4" class="on">4×</button>
       <button data-s="8">8×</button></span>
   </div>
-  <div class="foot">模拟演示，非实测；数值由 slopevision/live.py 合成，检测阈值与预警判据需按试验标定。</div>
+  <div class="foot">模拟演示与合成基准回放均为非实测数据；阈值与预警判据需按试验标定。</div>
 </main>
 
 <script>
-let S=null,F=0,playing=false,speed=4,timer=null,sceneGd=null,dodGd=null,chartGd=null;
-let SERIES=null, sceneMode='mesh', curKey=-1, MESH=null;
+/* ============================== 状态 ============================== */
+let SRC='sim';                 // sim | flow
+let S=null;                    // 模拟序列
+let FLOW=null;                 // 位移反演结果（按需加载）
+let SRC_DATA=null;             // 当前数据源
+let F=0, playing=false, speed=4, timer=null;
+let sceneGd=null, dodGd=null, chartGd=null;
+let SERIES=null, sceneMode='mesh', MESH=null;
+let flowScene=null, flowMode=false;
 const $=id=>document.getElementById(id);
 const fmt=x=>x.toFixed(1);
-const EX=3.0;                       // 地形竖向放大
-const CHG=12.0;                     // 相对初始形貌的形变放大
-const BASE_OFFSET=0.42;             // 块体厚度（显示单位）
-const b64f=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
-               return new Float32Array(u.buffer);};
-const b64u=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
-               return u;};
+const EX=3.0, CHG=12.0, BASE_OFFSET=0.42;
+const b64bytes=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
+const b64f=s=>new Float32Array(b64bytes(s).buffer);
+const b64u=s=>new Uint16Array(b64bytes(s).buffer);
 
+/* ============================== 启动 ============================== */
 async function boot(){
   const r=await fetch('/api/live/series');
   S=await r.json();
-  $('load').style.display='none';
   $('scenario').textContent=S.meta.scenario||'';
-  $('seek').max=S.frames.length-1;
   try{
     const sr=await fetch('/assets/live_scene_series.json');
     if(sr.ok) SERIES=await sr.json();
   }catch(e){ SERIES=null; }
-  const q0=new URLSearchParams(location.search);
-  if(q0.get('mode')==='cloud' && SERIES) sceneMode='cloud';
-  sceneGd=$('scene'); buildDod(); buildChart(); buildPhasebar(); applyMode(sceneMode);
-  if(q0.get('t')) F=Math.min(S.frames.length-1,Math.max(0,Math.round(parseFloat(q0.get('t'))/S.meta.duration*(S.frames.length-1))));
-  render(F);
-  if(q0.get('play')==='1') start();
+  sceneGd=$('scene'); dodGd=$('dodMap'); chartGd=$('chart');
+  buildMeshInit(); buildPhasebar();
+  const q=new URLSearchParams(location.search);
+  const src=q.get('src')==='flow'?'flow':'sim';
+  await switchSource(src, !src.includes('flow'));
+  if(q.get('t')!==null && q.get('t')!==''){const i=Math.round(parseFloat(q.get('t'))*10); render(Math.max(0,Math.min(SRC_DATA.frames.length-1,i)));}
+  $('load').style.display='none';
+  if(q.get('play')==='1') start();
 }
 
-/* ================= 01 三维土箱：实体块体（mesh3d，带光照与侧壁） ================= */
-function soilColor(v){                    // v in 0..1（相对高程）
+/* ============================== 数据源切换 ============================== */
+async function switchSource(src, first){
+  SRC=src;
+  document.querySelectorAll('#srcTabs button').forEach(b=>b.classList.toggle('on',b.dataset.src===SRC));
+  pause();
+  if(SRC==='flow'){
+    if(!FLOW){
+      $('load').style.display='flex'; $('load').textContent='正在加载位移反演结果…';
+      const r=await fetch('/assets/live_flow.json');
+      FLOW=await r.json();
+      $('load').style.display='none';
+    }
+    SRC_DATA=FLOW;
+    flowMode=true;
+    $('t1').textContent='位移幅值曲面'; $('sceneHint').textContent='2D 反演 · mm';
+    $('t2').textContent='相机帧与位移场'; $('h2hint').textContent='机位图像 → 位移幅值';
+    $('t3').textContent='U95 与位移速率'; $('h3hint').textContent='速率 = U95 位移的时间导数';
+    $('k1lab').textContent='U95 位移'; $('k3lab').textContent='峰值位移';
+    $('cbname').textContent='位移幅值 / mm';
+    $('srctag').textContent='合成基准回放 · 非实测';
+    $('sceneMode').style.display='none';
+    $('phasebar').style.display='none';
+    buildFlowScene(); buildFlowMap(); buildFlowChart();
+  } else {
+    SRC_DATA=S; flowMode=false;
+    $('t1').textContent='三维土箱试验模型'; $('sceneHint').textContent='实体块体 · 高程场网格';
+    $('t2').textContent='相机监测与全场冲刷反演'; $('h2hint').textContent='机位图像 → 累计冲刷云图';
+    $('t3').textContent='冲刷速率监测与预警'; $('h3hint').textContent='速率 = 最大下切时间导数';
+    $('k1lab').textContent='U95 冲刷深度'; $('k3lab').textContent='累计冲刷';
+    $('cbname').textContent='累积冲刷 / mm';
+    $('srctag').textContent='模拟演示 · 非实测';
+    $('sceneMode').style.display='';
+    $('phasebar').style.display='';
+    buildDod(); buildChart(); applyMode(sceneMode);
+  }
+  const n=SRC_DATA.frames.length;
+  $('seek').max=n-1; $('seek').value=0;
+  $('clock').textContent='0.0 / '+fmt(SRC_DATA.meta.duration)+' s';
+  render(0);
+}
+
+/* ============================== 01 实体块体（模拟） ============================== */
+function soilColor(v){
   const c=[[0.35,0.24,0.13],[0.52,0.36,0.20],[0.66,0.47,0.28],[0.80,0.62,0.40],[0.90,0.76,0.56]];
   const t=Math.max(0,Math.min(0.999,v))*(c.length-1), i=Math.floor(t), f=t-i;
   const a=c[i], b=c[Math.min(i+1,c.length-1)];
-  const m=a.map((x,k)=>Math.round(255*(x+(b[k]-x)*f)));
-  return 'rgb('+m.join(',')+')';
+  return 'rgb('+a.map((x,k)=>Math.round(255*(x+(b[k]-x)*f))).join(',')+')';
 }
-function rockColor(v){                    // 岩壁：层理 + 深度变暗
+function rockColor(v){
   const band=0.5+0.5*Math.sin(v*46);
   const g=Math.round(255*(0.52+0.16*band)*(0.65+0.35*(1-v)));
   return 'rgb('+g+','+(g-3)+','+(g-9)+')';
 }
-function buildMesh(){
+function buildMeshInit(){
   const f0=S.frames[0], n=f0.z.length, ext=S.meta.extent;
   const xs=[]; for(let i=0;i<n;i++) xs.push(-ext/2+ext*i/(n-1));
   let zmin=1e9, zmax=-1e9;
   S.frames.forEach(f=>f.z.forEach(r=>r.forEach(v=>{const q=v*EX; if(q<zmin)zmin=q; if(q>zmax)zmax=q;})));
-  const base=zmin-BASE_OFFSET;
-  const N=n*n;
+  const base=zmin-BASE_OFFSET, N=n*n;
   const x=[],y=[],z=[],col=[];
   for(let j=0;j<n;j++) for(let i=0;i<n;i++){
     const v=f0.z[j][i]*EX, t=(v-zmin)/Math.max(zmax-zmin,1e-6);
-    x.push(xs[i]); y.push(xs[j]); z.push(v);
-    col.push(soilColor(t*(0.55+0.45*Math.max(0,(v-zmin)/Math.max(zmax-zmin,1e-6)))));
+    x.push(xs[i]); y.push(xs[j]); z.push(v); col.push(soilColor(t));
   }
   for(let j=0;j<n;j++) for(let i=0;i<n;i++){
     x.push(xs[i]); y.push(xs[j]); z.push(base);
@@ -188,31 +239,28 @@ function buildMesh(){
   const top=(i,j)=>j*n+i, bot=(i,j)=>N+j*n+i;
   for(let j=0;j<n-1;j++) for(let i=0;i<n-1;i++){
     const a=top(i,j), b=top(i+1,j), c=top(i+1,j+1), d=top(i,j+1);
-    I.push(a,a); J.push(b,c); K.push(c,d);                 // 顶面两三角
+    I.push(a,a); J.push(b,c); K.push(c,d);
     const A=bot(i,j), B=bot(i+1,j), C=bot(i+1,j+1), D=bot(i,j+1);
-    I.push(A,A); J.push(C,D); K.push(B,C);                 // 底面（反向绕序）
+    I.push(A,A); J.push(C,D); K.push(B,C);
   }
-  // 四条侧壁：每条边两个三角，外法向朝外
   function quad(t0,b0,b1,t1){ I.push(t0,t0); J.push(b0,b1); K.push(b1,t1); }
   for(let i=0;i<n-1;i++){
-    quad(top(i,0),      bot(i,0),      bot(i+1,0),      top(i+1,0));        // y = -ext/2
-    quad(top(i+1,n-1),  bot(i+1,n-1),  bot(i,n-1),      top(i,n-1));        // y = +ext/2
-    quad(top(0,i+1),    bot(0,i+1),    bot(0,i),        top(0,i));          // x = -ext/2
-    quad(top(n-1,i),    bot(n-1,i),    bot(n-1,i+1),    top(n-1,i+1));      // x = +ext/2
+    quad(top(i,0),     bot(i,0),     bot(i+1,0),   top(i+1,0));
+    quad(top(i+1,n-1), bot(i+1,n-1), bot(i,n-1),   top(i,n-1));
+    quad(top(0,i+1),   bot(0,i+1),   bot(0,i),     top(0,i));
+    quad(top(n-1,i),   bot(n-1,i),   bot(n-1,i+1), top(n-1,i+1));
   }
-  return {x,y,z,col,I,J,K,base,N,n,xs,zmin,zmax,z0:f0.z,rockCol:col.slice(N)};
+  MESH={x,y,z,col,I,J,K,base,N,n,xs,zmin,zmax,z0:f0.z,rockCol:col.slice(N)};
 }
 function meshTrace(){
   const m=MESH;
-  return {type:'mesh3d', x:m.x, y:m.y, z:m.z, i:m.I, j:m.J, k:m.K,
-          vertexcolor:m.col, opacity:1, hoverinfo:'skip', showscale:false,
-          lighting:{ambient:.62, diffuse:.72, specular:.06, roughness:.95},
-          lightposition:{x:1.2, y:-1.4, z:2.0}};
+  return {type:'mesh3d', x:m.x, y:m.y, z:m.z, i:m.I, j:m.J, k:m.K, vertexcolor:m.col,
+          opacity:1, hoverinfo:'skip', showscale:false,
+          lighting:{ambient:.62,diffuse:.72,specular:.06,roughness:.95},
+          lightposition:{x:1.2,y:-1.4,z:2.0}};
 }
 function decorations(){
-  const ext=S.meta.extent, m=MESH;
-  const out=[];
-  // 降雨：竖直短线
+  const ext=S.meta.extent, m=MESH, out=[];
   const rx=[],ry=[],rz=[];
   let seed=11; const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
   for(let i=0;i<70;i++){
@@ -221,19 +269,16 @@ function decorations(){
   }
   out.push({type:'scatter3d',mode:'lines',x:rx,y:ry,z:rz,line:{color:'rgba(90,150,190,0.45)',width:1.2},
             hoverinfo:'skip',showlegend:false});
-  // 相机：机身 + 视锥（连到监测区域四角）
   out.push({type:'scatter3d',mode:'markers',x:[0.72],y:[-0.72],z:[m.zmax+0.30],
             marker:{size:7,color:'#2b3a44',symbol:'square'},hoverinfo:'skip',showlegend:false});
   const fr=[[-0.28,-0.24],[0.28,-0.24],[0.28,0.24],[-0.28,0.24],[-0.28,-0.24]];
   const fx=[],fy=[],fz=[];
   fr.forEach(([px,py])=>{
     const gx=Math.round((px+ext/2)/ext*(m.n-1)), gy=Math.round((py+ext/2)/ext*(m.n-1));
-    const zz=(m.z[gy*m.n+gx]||0)+0.004;
-    fx.push(0.72,px,null); fy.push(-0.72,py,null); fz.push(m.zmax+0.30,zz,null);
+    fx.push(0.72,px,null); fy.push(-0.72,py,null); fz.push(m.zmax+0.30,(m.z[gy*m.n+gx]||0)+0.004,null);
   });
   out.push({type:'scatter3d',mode:'lines',x:fx,y:fy,z:fz,line:{color:'rgba(179,38,30,0.55)',width:1.4,dash:'dot'},
             hoverinfo:'skip',showlegend:false});
-  // ArUco 标志：顶面四角方块
   const ax=[],ay=[],az=[];
   [[-0.40,-0.40],[0.40,-0.40],[-0.40,0.40],[0.40,0.40]].forEach(([px,py])=>{
     const gx=Math.round((px+ext/2)/ext*(m.n-1)), gy=Math.round((py+ext/2)/ext*(m.n-1));
@@ -253,32 +298,27 @@ function sceneLayout(){
 }
 function meshZ(frameZ){
   const n=MESH.n, z0=MESH.z0, zz=[];
-  for(let j=0;j<n;j++) for(let i=0;i<n;i++) zz.push(z0[j][i]*EX + (frameZ[j][i]-z0[j][i])*CHG);
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++) zz.push(z0[j][i]*EX+(frameZ[j][i]-z0[j][i])*CHG);
   for(let k=0;k<MESH.N;k++) zz.push(MESH.base);
   return zz;
 }
 function meshColors(frameZ){
   const n=MESH.n, z0=MESH.z0, out=[];
   for(let j=0;j<n;j++) for(let i=0;i<n;i++){
-    const d=Math.max(0,z0[j][i]-frameZ[j][i]);   // 下切深度（米）
-    const t=Math.min(1,d/0.045);
+    const d=Math.max(0,z0[j][i]-frameZ[j][i]), t=Math.min(1,d/0.045);
     const base=[0.66,0.49,0.31], wet=[0.26,0.13,0.07];
-    const r=Math.round(255*(base[0]+(wet[0]-base[0])*t));
-    const g=Math.round(255*(base[1]+(wet[1]-base[1])*t));
-    const b=Math.round(255*(base[2]+(wet[2]-base[2])*t));
-    out.push('rgb('+r+','+g+','+b+')');
+    out.push('rgb('+base.map((b,q)=>Math.round(255*(b+(wet[q]-b)*t))).join(',')+')');
   }
   return out.concat(MESH.rockCol);
 }
 function decodeFrame(f){
   if(f._xyz) return f;
-  const p=b64f(f.p), c=b64u(f.c), n=f.n;
+  const p=b64f(f.p), c=b64bytes(f.c), n=f.n;
   const x=new Array(n), y=new Array(n), z=new Array(n), col=new Array(n);
   for(let i=0;i<n;i++){ x[i]=p[3*i]; y[i]=p[3*i+1]; z[i]=p[3*i+2];
     col[i]='rgb('+c[3*i]+','+c[3*i+1]+','+c[3*i+2]+')'; }
   f._xyz={x,y,z,col}; return f;
 }
-function nearestKey(t){ let b=0,bd=1e9; SERIES.frames.forEach((f,i)=>{const d=Math.abs(f.t-t);if(d<bd){bd=d;b=i;}}); return b; }
 function interpCloud(t){
   const ts=SERIES.frames.map(f=>f.t);
   let i=0; while(i<ts.length-2 && t>ts[i+1]) i++;
@@ -288,7 +328,7 @@ function interpCloud(t){
   let disp=null, scale=1;
   if(w>0.001 && w<0.999 && SERIES.links && SERIES.links[i]){
     const L=SERIES.links[i];
-    if(!L._d) L._d=new Int16Array(b64u(L.d).buffer);
+    if(!L._d) L._d=new Int16Array(b64bytes(L.d).buffer);
     disp=L._d; scale=L.scale||1;
   }
   const x=new Array(n), y=new Array(n), z=new Array(n);
@@ -299,20 +339,81 @@ function interpCloud(t){
   }
   return {x,y,z,col:(w>=0.5?b.col:a.col)};
 }
+function applyMode(mode){
+  sceneMode=(mode==='cloud'&&SERIES)?'cloud':'mesh';
+  document.querySelectorAll('#sceneMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===sceneMode));
+  if(sceneMode==='mesh'){
+    Plotly.newPlot(sceneGd,[meshTrace()].concat(decorations()),sceneLayout(),{displayModeBar:false,responsive:true});
+    $('sceneHint').textContent='实体块体 · 地形 '+EX+'× / 形变 '+CHG+'×';
+    if(SRC==='sim') render(F);
+  }else{
+    const c=interpCloud(SRC_DATA?SRC_DATA.frames[F].t:0);
+    Plotly.newPlot(sceneGd,[{type:'scatter3d',mode:'markers',x:c.x,y:c.y,z:c.z,
+      marker:{size:1.7,color:c.col,line:{width:0}},hoverinfo:'skip',showlegend:false}],
+      {margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
+       aspectmode:'cube',camera:{eye:{x:1.15,y:-1.25,z:0.85}},bgcolor:'rgba(255,255,255,0)'},
+       paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false},{displayModeBar:false,responsive:true});
+    $('sceneHint').textContent='VGGT 重建点云 · '+SERIES.frames.length+' 关键帧（位移场插值）';
+  }
+}
 
-/* ================= 02 云图 / 03 曲线 ================= */
-const DOD_SCALE=[[0,'rgba(255,255,255,0)'],[0.12,'#fee8c8'],[0.35,'#fdbb84'],[0.62,'#e34a33'],
-                 [0.85,'#b30000'],[1,'#67000d']];
+/* ============================== 01 位移幅值曲面（位移反演） ============================== */
+function flowField(f){
+  if(f._field) return f._field;
+  const q=b64u(f.f);
+  const n=Math.round(Math.sqrt(q.length));
+  const g=[];
+  for(let j=0;j<n;j++){ const row=[]; for(let i=0;i<n;i++) row.push(q[j*n+i]/f.w); g.push(row); }
+  f._n=n; f._field=g; return g;
+}
+function buildFlowScene(){
+  const f=FLOW.frames[0], g=flowField(f), n=f._n;
+  const xs=[]; for(let i=0;i<n;i++) xs.push(i*900/(n-1));
+  flowScene={n,xs,gd:sceneGd};
+  Plotly.newPlot(sceneGd,[{type:'surface', z:g, x:xs, y:xs,
+    colorscale:[[0,'#0d1b2a'],[0.25,'#1f4e79'],[0.5,'#3fa7d6'],[0.75,'#f6c445'],[1,'#ef5b2a']],
+    cmin:0, cmax:35, showscale:true,
+    colorbar:{thickness:9,len:.9,tickfont:{size:9},title:{text:'mm',side:'right'}},
+    lighting:{ambient:.55,diffuse:.7,specular:.1,roughness:.9}, hoverinfo:'skip'}],
+    {margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
+     aspectratio:{x:1,y:1,z:.5},camera:{eye:{x:1.25,y:-1.35,z:1.0}},bgcolor:'rgba(255,255,255,0)'},
+     paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false},{displayModeBar:false,responsive:true});
+}
+function buildFlowMap(){
+  const f=FLOW.frames[0], g=flowField(f);
+  Plotly.newPlot(dodGd,[{type:'heatmap', z:g, colorscale:'Inferno', zmin:0, zmax:35, zsmooth:'best',
+    showscale:true, colorbar:{thickness:8,len:.98,tickfont:{size:8},title:{text:'mm',side:'top'}}}],
+    {margin:{l:0,r:2,t:2,b:2},paper_bgcolor:'#fff',plot_bgcolor:'#fff',displayModeBar:false},
+    {displayModeBar:false,responsive:true});
+}
+function buildFlowChart(){
+  chartGd=$('chart');
+  const maxU=Math.max(...FLOW.frames.map(f=>f.u95),1e-3);
+  const maxR=Math.max(...FLOW.frames.map(f=>f.rate),0.1);
+  Plotly.newPlot(chartGd,[
+    {x:[],y:[],mode:'lines',name:'速率',line:{color:'#b3261e',width:2},yaxis:'y'},
+    {x:[],y:[],mode:'lines',name:'U95',line:{color:'#1f3b57',width:2,dash:'dot'},yaxis:'y2'}],
+    {margin:{l:48,r:52,t:10,b:30},paper_bgcolor:'#fff',plot_bgcolor:'#fff',displayModeBar:false,
+     showlegend:true, legend:{orientation:'h',x:0,y:1.12,font:{size:10}},
+     shapes:[],annotations:[],
+     xaxis:{title:{text:'时间 / s',font:{size:11}},gridcolor:'#eef2f5',range:[0,FLOW.meta.duration||15]},
+     yaxis:{title:{text:'速率 (mm/s)',font:{size:11}},gridcolor:'#eef2f5',range:[0,maxR*1.2]},
+     yaxis2:{title:{text:'U95 (mm)',font:{size:11}},overlaying:'y',side:'right',
+             gridcolor:'rgba(0,0,0,0)',range:[0,maxU*1.15]}},
+    {displayModeBar:false,responsive:true});
+}
+
+/* ============================== 02 云图 ============================== */
 function buildDod(){
-  dodGd=$('dodMap');
   Plotly.newPlot(dodGd,[{type:'heatmap', z:S.frames[0].dod.map(r=>r.map(v=>Math.max(0,-v))),
-    colorscale:DOD_SCALE, zmin:0, zmax:60, zsmooth:'best', showscale:true,
+    colorscale:[[0,'rgba(255,255,255,0)'],[0.12,'#fee8c8'],[0.35,'#fdbb84'],[0.62,'#e34a33'],
+                [0.85,'#b30000'],[1,'#67000d']],
+    zmin:0, zmax:60, zsmooth:'best', showscale:true,
     colorbar:{thickness:8,len:.98,tickfont:{size:8}}}],
     {margin:{l:0,r:2,t:2,b:2},paper_bgcolor:'#fff',plot_bgcolor:'#fff',displayModeBar:false},
     {displayModeBar:false,responsive:true});
 }
 function buildChart(){
-  chartGd=$('chart');
   const maxR=Math.max(...S.rate_mm,0.1);
   Plotly.newPlot(chartGd,[
     {x:[], y:[], mode:'lines', name:'冲刷速率 (mm/s)', line:{color:'#1f3b57',width:2.2},
@@ -323,16 +424,85 @@ function buildChart(){
      yaxis:{title:{text:'冲刷速率 (mm/s)',font:{size:11}},gridcolor:'#eef2f5',range:[0,maxR*1.18]}},
     {displayModeBar:false,responsive:true});
 }
-function chartShapes(t){
+function buildPhasebar(){
+  const el=$('phasebar');
+  el.innerHTML=S.meta.phases.map(()=>'<i></i>').join('')+'<em id="phaseidx">1/'+S.meta.phases.length+'</em>';
+}
+
+/* ============================== 主渲染 ============================== */
+function render(i){
+  if(!SRC_DATA) return;
+  const n=SRC_DATA.frames.length;
+  F=Math.max(0,Math.min(n-1,i));
+  if(SRC==='flow') renderFlow(F); else renderSim(F);
+  $('seek').value=F;
+}
+
+function renderSim(i){
+  const f=S.frames[i];
+  if(sceneMode==='mesh'){
+    Plotly.restyle(sceneGd,{'z':[meshZ(f.z)],'vertexcolor':[meshColors(f.z)]},[0]);
+  } else if(SERIES){
+    const c=interpCloud(f.t);
+    Plotly.restyle(sceneGd,{'x':[c.x],'y':[c.y],'z':[c.z],'marker.color':[c.col]},[0]);
+  }
+  Plotly.restyle(dodGd,{'z':[f.dod.map(r=>r.map(v=>Math.max(0,-v)))]},[0]);
+  let vk=i; while(vk>0 && !S.frames[vk].view) vk--;
+  const vw=S.frames[vk].view;
+  if(vw && $('cam').src!==vw) $('cam').src=vw;
+  $('fno').textContent=String(i).padStart(3,'0');
+  $('ft').textContent=fmt(f.t)+' s';
+  $('k_u95').innerHTML=f.m.u95.toFixed(1)+'<em>mm</em>';
+  $('k_rate').innerHTML=(f.m.rate_mm||0).toFixed(2)+'<em>mm/s</em>';
+  $('k_ero').innerHTML=f.m.ero.toFixed(2)+'<em>L</em>';
+  const N=Math.max(2,i+1);
+  Plotly.restyle(chartGd,{'x':[S.t.slice(0,N)],'y':[S.rate_mm.slice(0,N)]},[0]);
+  Plotly.relayout(chartGd,{'shapes':simShapes(f.t),'annotations':simAnns()});
+  const ph=S.meta.phases.filter(p=>f.t>=p.from-1e-9&&f.t<p.to+1e-9).pop()||S.meta.phases.slice(-1)[0];
+  $('phase').textContent=ph.name; $('phaseSub').textContent=ph.sub||'';
+  $('tbig').textContent='t = '+fmt(f.t)+' s';
+  $('clock').textContent=fmt(f.t)+' / '+fmt(S.meta.duration)+' s';
+  const idx=S.meta.phases.indexOf(ph);
+  document.querySelectorAll('#phasebar i').forEach((el,k)=>{
+    el.className=k<idx?'done':(k===idx?((S.warning.time!==null&&f.t>=S.warning.time)?'warn':'cur'):'');
+  });
+  const pi=$('phaseidx'); if(pi) pi.textContent=(idx+1)+'/'+S.meta.phases.length;
+  simWarn(f.t);
+}
+
+function renderFlow(i){
+  const f=FLOW.frames[i];
+  const g=flowField(f), n=f._n;
+  Plotly.restyle(sceneGd,{'z':[g]},[0]);
+  Plotly.restyle(dodGd,{'z':[g]},[0]);
+  let vk=i; while(vk>0 && !FLOW.frames[vk].view) vk--;
+  const vw=FLOW.frames[vk].view;
+  if(vw && $('cam').src!==vw) $('cam').src=vw;
+  $('fno').textContent=String(i).padStart(3,'0');
+  $('ft').textContent=fmt(f.t)+' s';
+  $('k_u95').innerHTML=f.u95.toFixed(1)+'<em>mm</em>';
+  $('k_rate').innerHTML=f.rate.toFixed(2)+'<em>mm/s</em>';
+  $('k_ero').innerHTML=f.peak.toFixed(1)+'<em>mm</em>';
+  const N=Math.max(2,i+1);
+  Plotly.restyle(chartGd,{'x':[FLOW.frames.slice(0,N).map(q=>q.t),FLOW.frames.slice(0,N).map(q=>q.t)],
+                          'y':[FLOW.frames.slice(0,N).map(q=>q.rate),FLOW.frames.slice(0,N).map(q=>q.u95)]},[0,1]);
+  Plotly.relayout(chartGd,{'shapes':flowShapes(f.t),'annotations':flowAnns()});
+  $('phase').textContent='位移反演 · U95 '+f.u95.toFixed(1)+' mm';
+  $('phaseSub').textContent='ArUco 单应性 + DIS 光流（合成基准回放）';
+  $('tbig').textContent='t = '+fmt(f.t)+' s';
+  $('clock').textContent=fmt(f.t)+' / '+fmt(FLOW.meta.duration)+' s';
+  flowWarn(f.t);
+}
+
+/* ============================== 曲线形状 / 预警 ============================== */
+function simShapes(t){
   const rule=S.warning.rule.rate_mm_s, wt=S.warning.time;
-  const sh=[{type:'line',x0:0,x1:S.meta.duration,y0:rule,y1:rule,
-             line:{color:'#b3261e',width:1.1,dash:'dot'}}];
-  if(wt!==null) sh.push({type:'line',x0:wt,x1:wt,y0:0,y1:1,yref:'paper',
-                         line:{color:'#b3261e',width:1.6}});
+  const sh=[{type:'line',x0:0,x1:S.meta.duration,y0:rule,y1:rule,line:{color:'#b3261e',width:1.1,dash:'dot'}}];
+  if(wt!==null) sh.push({type:'line',x0:wt,x1:wt,y0:0,y1:1,yref:'paper',line:{color:'#b3261e',width:1.6}});
   sh.push({type:'line',x0:t,x1:t,y0:0,y1:1,yref:'paper',line:{color:'#1f3b57',width:1}});
   return sh;
 }
-function chartAnns(){
+function simAnns(){
   const rule=S.warning.rule.rate_mm_s, wt=S.warning.time, a=[
     {x:S.meta.duration,y:rule,text:'示例阈值 '+rule.toFixed(2),showarrow:false,
      font:{size:9.5,color:'#b3261e'},xanchor:'right',yanchor:'bottom'}];
@@ -340,76 +510,39 @@ function chartAnns(){
      font:{size:10,color:'#b3261e'},xanchor:'left',yanchor:'top'});
   return a;
 }
-function buildPhasebar(){
-  const el=$('phasebar');
-  el.innerHTML=S.meta.phases.map((p,i)=>'<i data-i="'+i+'"></i>').join('')
-    +'<em id="phaseidx">1/'+S.meta.phases.length+'</em>';
+function flowShapes(t){
+  const rule=FLOW.warning.rule.rate_mm_s, wt=FLOW.warning.time;
+  const sh=[{type:'line',x0:0,x1:FLOW.meta.duration,y0:rule,y1:rule,line:{color:'#b3261e',width:1.1,dash:'dot'}}];
+  if(wt!==null) sh.push({type:'line',x0:wt,x1:wt,y0:0,y1:1,yref:'paper',line:{color:'#b3261e',width:1.6}});
+  sh.push({type:'line',x0:t,x1:t,y0:0,y1:1,yref:'paper',line:{color:'#1f3b57',width:1}});
+  return sh;
 }
-
-/* ================= 主渲染 ================= */
-function applyMode(mode){
-  sceneMode=(mode==='cloud'&&SERIES)?'cloud':'mesh';
-  document.querySelectorAll('#sceneMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===sceneMode));
-  if(sceneMode==='mesh'){
-    if(!MESH) MESH=buildMesh();
-    Plotly.newPlot(sceneGd,[meshTrace()].concat(decorations()),sceneLayout(),{displayModeBar:false,responsive:true});
-    $('sceneHint').textContent='实体块体 · 高程场网格（竖向放大 '+EX+'×）';
-    render(F);
-  }else{
-    const c=interpCloud(F);
-    Plotly.newPlot(sceneGd,[{type:'scatter3d',mode:'markers',x:c.x,y:c.y,z:c.z,
-      marker:{size:1.7,color:c.col,line:{width:0}},hoverinfo:'skip',showlegend:false}],
-      {margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
-       aspectmode:'cube',camera:{eye:{x:1.15,y:-1.25,z:0.85}},bgcolor:'rgba(255,255,255,0)'},
-       paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false},{displayModeBar:false,responsive:true});
-    $('sceneHint').textContent='VGGT 重建点云 · '+SERIES.frames.length+' 关键帧（位移场插值）';
-  }
+function flowAnns(){
+  const rule=FLOW.warning.rule.rate_mm_s, wt=FLOW.warning.time, a=[
+    {x:FLOW.meta.duration,y:rule,text:'示例阈值 '+rule.toFixed(2),showarrow:false,
+     font:{size:9.5,color:'#b3261e'},xanchor:'right',yanchor:'bottom'}];
+  if(wt!==null) a.push({x:wt,y:1,yref:'paper',text:'预警 '+wt.toFixed(2)+' s',showarrow:false,
+     font:{size:10,color:'#b3261e'},xanchor:'left',yanchor:'top'});
+  return a;
 }
-function render(i){
-  F=Math.max(0,Math.min(S.frames.length-1,i));
-  const f=S.frames[F];
-  // 01
-  if(sceneMode==='mesh'){
-    Plotly.restyle(sceneGd,{'z':[meshZ(f.z)],'vertexcolor':[meshColors(f.z)]},[0]);
-  }else if(SERIES){
-    const c=interpCloud(f.t);
-    Plotly.restyle(sceneGd,{'x':[c.x],'y':[c.y],'z':[c.z],'marker.color':[c.col]},[0]);
-  }
-  // 02
-  Plotly.restyle(dodGd,{'z':[f.dod.map(r=>r.map(v=>Math.max(0,-v)))]},[0]);
-  let vk=F; while(vk>0 && !S.frames[vk].view) vk--;   // 相机图每 6 帧一张，回退到最近的采样帧
-  const vw=S.frames[vk].view;
-  if(vw && $('cam').src!==vw) $('cam').src=vw;
-  $('fno').textContent=String(F).padStart(3,'0');
-  $('ft').textContent=fmt(f.t)+' s';
-  $('k_u95').innerHTML=f.m.u95.toFixed(1)+'<em>mm</em>';
-  $('k_rate').innerHTML=(f.m.rate_mm||0).toFixed(2)+'<em>mm/s</em>';
-  $('k_ero').innerHTML=f.m.ero.toFixed(2)+'<em>L</em>';
-  // 03：只画到当前时刻，游标单独一条 shape
-  const N=Math.max(2,F+1);
-  Plotly.restyle(chartGd,{'x':[S.t.slice(0,N)],'y':[S.rate_mm.slice(0,N)]},[0]);
-  Plotly.relayout(chartGd,{'shapes':chartShapes(f.t),'annotations':chartAnns()});
-  // 阶段 + 头部
-  const ph=S.meta.phases.filter(p=>f.t>=p.from-1e-9&&f.t<p.to+1e-9).pop()||S.meta.phases.slice(-1)[0];
-  $('phase').textContent=ph.name; $('phaseSub').textContent=ph.sub||'';
-  $('tbig').textContent='t = '+fmt(f.t)+' s';
-  $('clock').textContent=fmt(f.t)+' / '+fmt(S.meta.duration)+' s';
-  $('seek').value=F;
-  const idx=S.meta.phases.indexOf(ph);
-  document.querySelectorAll('#phasebar i').forEach((el,k)=>{
-    el.className = k<idx ? 'done' : (k===idx ? ((S.warning.time!==null&&f.t>=S.warning.time)?'warn':'cur') : '');
-  });
-  const pi=$('phaseidx'); if(pi) pi.textContent=(idx+1)+'/'+S.meta.phases.length;
-  // 预警条常驻
+function simWarn(t){
   const w=$('warn'), rule=S.warning.rule, wt=S.warning.time;
-  if(wt!==null && f.t>=wt){ w.className='alertbar on';
+  if(wt!==null && t>=wt){ w.className='alertbar on';
     w.textContent='⚠ 预警：冲刷速率 ≥ '+rule.rate_mm_s+' mm/s 持续 '+rule.hold_s+' s，于 '+wt.toFixed(2)+' s 触发';
   } else { w.className='alertbar';
     w.textContent='监测中：尚未触发预警（判据：速率 ≥ '+rule.rate_mm_s+' mm/s 持续 '+rule.hold_s+' s）'; }
 }
+function flowWarn(t){
+  const w=$('warn'), rule=FLOW.warning.rule, wt=FLOW.warning.time;
+  if(wt!==null && t>=wt){ w.className='alertbar on';
+    w.textContent='⚠ 预警：位移速率 ≥ '+rule.rate_mm_s+' mm/s 持续 '+rule.hold_s+' s，于 '+wt.toFixed(2)+' s 触发';
+  } else { w.className='alertbar';
+    w.textContent='监测中：尚未触发预警（判据：位移速率 ≥ '+rule.rate_mm_s+' mm/s 持续 '+rule.hold_s+' s）'; }
+}
 
+/* ============================== 播放控制 ============================== */
 function start(){if(playing)return;playing=true;$('play').textContent='⏸ 暂停';
-  const dt=1000/(10*speed);timer=setInterval(()=>render(F+1>=S.frames.length?S.frames.length-1:F+1),dt);}
+  const dt=1000/(10*speed);timer=setInterval(()=>render(F+1>=SRC_DATA.frames.length?SRC_DATA.frames.length-1:F+1),dt);}
 function pause(){playing=false;clearInterval(timer);timer=null;$('play').textContent='▶ 播放';}
 $('play').onclick=()=>playing?pause():start();
 $('reset').onclick=()=>{pause();render(0);};
@@ -417,6 +550,7 @@ $('seek').oninput=e=>render(parseInt(e.target.value,10));
 $('spd').onclick=e=>{const b=e.target.closest('button');if(!b)return;speed=parseInt(b.dataset.s,10);
   [...$('spd').children].forEach(x=>x.classList.toggle('on',x===b));if(playing){pause();start();}};
 $('sceneMode').onclick=e=>{const b=e.target.closest('button');if(!b)return;applyMode(b.dataset.m);};
+$('srcTabs').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.src===SRC)return;switchSource(b.dataset.src);};
 boot();
 </script>
 </body></html>

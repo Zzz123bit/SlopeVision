@@ -162,7 +162,7 @@
     <section class="wrap section board-section" id="board" aria-labelledby="board-title">
       <div class="section-heading">
         <h2 id="board-title">实时监测看板</h2>
-        <p>同一套 DEM 与差分结果驱动的四面板监测界面：三维土箱实体块体随降雨历时演化、机位图像与全场冲刷反演、速率曲线与实时预警，右上角阶段条标出当前阶段。看板需要本地服务运行（<code>python -m uvicorn slopevision.api:app --port 8000</code>，打开 <code>http://127.0.0.1:8000/live</code>）；下面是它的录屏。</p>
+        <p>同一套 DEM 与差分结果驱动的四面板监测界面：三维土箱实体块体随降雨历时演化、机位图像与全场冲刷反演、速率曲线与实时预警，右上角阶段条标出当前阶段。看板可在「模拟演示 / 位移反演回放」之间切换：后者的数据来自固定机位位移反演（ArUco 单应性 + DIS 光流）。需要本地服务运行（<code>python -m uvicorn slopevision.api:app --port 8000</code>，打开 <code>http://127.0.0.1:8000/live</code>）；下面是它的录屏。</p>
       </div>
       <div class="board-layout">
         <figure class="board-video">
