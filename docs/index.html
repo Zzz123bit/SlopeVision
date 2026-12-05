@@ -162,7 +162,7 @@
     <section class="wrap section board-section" id="board" aria-labelledby="board-title">
       <div class="section-heading">
         <h2 id="board-title">实时监测看板</h2>
-        <p>同一套 DEM 与差分结果驱动的四面板监测界面：三维重建块体随降雨历时演化、机位图像与全场冲刷反演、冲刷速率与失稳预警。看板需要本地服务运行（<code>python -m uvicorn slopevision.api:app --port 8000</code>，打开 <code>http://127.0.0.1:8000/live</code>）；下面是它的录屏。</p>
+        <p>同一套 DEM 与差分结果驱动的四面板监测界面：三维土箱实体块体随降雨历时演化、机位图像与全场冲刷反演、速率曲线与实时预警，右上角阶段条标出当前阶段。看板需要本地服务运行（<code>python -m uvicorn slopevision.api:app --port 8000</code>，打开 <code>http://127.0.0.1:8000/live</code>）；下面是它的录屏。</p>
       </div>
       <div class="board-layout">
         <figure class="board-video">
@@ -176,17 +176,17 @@
           <article class="board-point">
             <p class="sample-type">01 · 三维</p>
             <h3>重建出来的块体</h3>
-            <p>多视角照片经 VGGT 重建为彩色点云，共 6 个关键帧；相邻帧用平滑位移场插值，播放时块体连续变形，而不是硬切。</p>
+            <p>高程场生成封闭实体块体（土面 + 岩壁，带光照），形变按相对初始形貌放大显示；另可切换 VGGT 重建点云（6 关键帧 + 位移场插值）。</p>
           </article>
           <article class="board-point">
             <p class="sample-type">02 · 反演</p>
             <h3>相机图像 → 全场冲刷</h3>
-            <p>同一时刻的机位图像与累计冲刷云图并排对照，色标 0–60 mm，红为冲刷集中区。</p>
+            <p>机位图像与累计冲刷云图并排对照，云图平滑插值；下方大字显示 U95 冲刷深度、瞬时速率与累计体积。</p>
           </article>
           <article class="board-point">
             <p class="sample-type">03 · 预警</p>
             <h3>速率阈值与触发时刻</h3>
-            <p>速率由最大下切深度求导，超过示例阈值并持续 2 s 即触发预警（本样例 58.65 s），阈值需按试验标定。</p>
+            <p>速率曲线随播放逐段生长；“监测中”状态条常驻，超过示例阈值并持续 2 s 即切换红色告警（本样例 58.65 s）。</p>
           </article>
         </div>
       </div>
