@@ -12,6 +12,7 @@ FIG_UPGRADE = os.path.join(ROOT, "docs", "images", "colmap-upgrade.png")
 FIG_SUP = os.path.join(ROOT, "docs", "images", "selfsup-student.png")
 FIG_BOARD = os.path.join(ROOT, "docs", "images", "live-board-poster.jpg")
 FIG_FLOW = os.path.join(ROOT, "docs", "images", "flow-stress-compare.png")
+FIG_DCCRP = os.path.join(ROOT, "docs", "images", "dccrp-rtk-validation.png")
 
 CSS = """
 @page { size: 595.28pt 841.89pt; margin: 0; }
@@ -111,7 +112,42 @@ PAGE_UPGRADE = f"""
     <div class="rule"></div>
     <div class="row">
       <span class="links"><span>资料</span><b>recon_colmap.py</b><b>change.py</b><b>test_upgrades.py</b></span>
-      <span class="num">12 / 17</span>
+      <span class="num">12 / 18</span>
+    </div>
+  </div>
+</div>
+"""
+
+
+PAGE_DCCRP = f"""
+<div class="page dense">
+  <div class="hdr"><span class="l">坡镜智安  /  SlopeVision</span><span class="r">户外真实边坡验证 · RTK 真值与昼夜光流</span></div>
+  <div class="title">走出合成数据：65 点户外 RTK 盲测</div>
+  <div class="sub">引入公开数据集 DCCRP（Zenodo 21441791，3.4×9.5 m 户外植被斜坡，视距 6.96 m，掠射角 63.5°）的 RTK 真值与昼夜实拍，定位单目离面视差瓶颈并落地三项零机器学习改进。</div>
+  <div class="body">
+    <figure style="width:92%;margin:0 auto">
+      <img src="{img_b64(FIG_DCCRP)}" alt="DCCRP outdoor RTK validation" style="max-height:242pt;object-fit:contain;background:#fbfbf9">
+      <div class="cap">图 6b　DCCRP 户外真实斜坡四维实测：(a) 65 个盲测点四级几何消融；(b) 单目误差与离面起伏呈 r = 0.80 强相关；(c) 双目 SIFT 平差三维位移回归（R² = 0.830）；(d) 正午→午夜（−85.9% 照度骤降）静止坡面光流误报压降 91.5%。</div>
+    </figure>
+    <h2 style="margin-top:8pt">单期标定外推盲测（仅 Epoch 1 的 14 点 + 636 对背景 SIFT → 后 5 期 65 盲测点）</h2>
+    <table>
+      <thead><tr><th>几何与光流方案</th><th>坡面 2D 定位 MAE</th><th>三维定位 MAE（中位）</th><th>三维位移模长 MAE</th><th>相关性 r / R²</th></tr></thead>
+      <tbody>
+        <tr><td class="k">单目平面单应（flow.py 原基线）</td><td>14.98 cm</td><td>—（无深度）</td><td>6.30 cm</td><td>0.763 / 0.466</td></tr>
+        <tr><td class="k">改进 1：单目 + 2.5D 基准地形求交</td><td>11.83 cm（−21.0%）</td><td>13.51 cm（10.94 cm）</td><td>5.80 cm</td><td>0.802 / 0.533</td></tr>
+        <tr><td class="k">对比：双目鲁棒 DLT 三角化</td><td>5.58 cm</td><td>6.43 cm（5.30 cm）</td><td>3.89 cm</td><td>0.905 / 0.802</td></tr>
+        <tr><td class="k"><b>改进 2：双目 SIFT 对极+物理先验平差</b></td><td><b>4.93 cm（−67.1%）</b></td><td><b>5.87 cm（4.54 cm）</b></td><td><b>3.37 cm</b></td><td><b>0.918 / 0.830</b></td></tr>
+      </tbody>
+    </table>
+    <div class="hr-note" style="margin-top:7pt">
+      <b>昼夜极限与科学边界：</b>改进 3（双帧梯度 + 前后向一致性门控）在正午→午夜（灰度 168.8→23.8）静止坡面上将虚假位移 U95 从 59.8 px 压至 <b>5.1 px（−91.5%）</b>；6 折留一盲测（5.72 cm）亦优于论文 GP 机器学习回归（6.70 cm）。诚实边界：DCCRP 移动测杆闭环了户外三维几何与光照鲁棒性，连续冲蚀体积仍需室内标定坑称重验证。
+    </div>
+  </div>
+  <div class="foot">
+    <div class="rule"></div>
+    <div class="row">
+      <span class="links"><span>资料</span><b>slopevision/stereo.py</b><b>bench/dccrp_rtk.py</b><b>Zenodo 21441791</b></span>
+      <span class="num">13 / 18</span>
     </div>
   </div>
 </div>
@@ -148,9 +184,9 @@ PAGE_BOARD = f"""
         <p>状态条常驻，触发即切红；阈值需按试验标定。</p>
       </div>
       <div class="card" style="flex:1">
-        <h3>04 输出与入口</h3>
-        <p>每次运行在输出目录写 <b>board.html</b>（自包含、可离线打开），与 report.html 并列。</p>
-        <p><b>/live</b> 为可交互演示；报告、命令行与 API 共用同一条分析链。</p>
+        <h3>04 三数据源切换与离线交付</h3>
+        <p><b>/live</b> 顶部支持切换「模拟演示 / 位移反演回放 / <b>户外 RTK 实测（DCCRP）</b>」三套数据源，实测页实时回放 6 期 RTK 真值与双目反演点。</p>
+        <p>每次运行同步写出单文件 <b>board.html</b>，断网即开。</p>
       </div>
     </div>
     <div class="hr-note" style="margin-top:11pt">
@@ -185,7 +221,7 @@ PAGE_FLOW = f"""
         <table>
           <tbody>
             <tr><td class="k">稳健单应性</td><td>亚像素 ArUco 角点 + ≥5 标志 RANSAC 抗反光外点，超 6 px 残差自动沿用上一有效位姿</td></tr>
-            <tr><td class="k">光度不变性</td><td>5×5 中值滤除水膜高光 + 局部高斯 Z-score 归一化，对乘性土壤润湿变暗数学不变</td></tr>
+            <tr><td class="k">光度与遮挡门控</td><td>5×5 中值 + 局部 Z-score 归一化 + 双帧梯度/前后向一致性滤波（1.5 px），户外昼夜骤暗 −85.9% 误报降 91.5%</td></tr>
             <tr><td class="k">预警与接口</td><td>ROI 内 U95 平滑求导，超阈值持续 2 s 触发；已接入 CLI、<code>POST /api/jobs/flow</code> 与 <code>/live?src=flow</code></td></tr>
           </tbody>
         </table>
@@ -304,8 +340,10 @@ PAGE_FAIL = f"""
           <td>降级普查；量测默认升级版 COLMAP（1.63 mm）</td></tr>
       <tr><td class="k">原版 alpha=0 校正</td><td>斜拍裁掉 95% 画面，覆盖 37%、体积 −45.6%</td>
           <td>改宽画幅 alpha=1.0 + 交会角选对（100% / −5.6%）</td></tr>
-      <tr><td class="k">原始灰度 DIS 光流</td><td>42% 润湿变暗 + 反光下 RMSE 飙至 29.64 mm</td>
-          <td>改中值去高光 + 局部 Z-score（降至 0.26 mm）</td></tr>
+      <tr><td class="k">原始灰度 DIS 光流</td><td>润湿反光 RMSE 29.64 mm；昼夜骤暗 U95 59.8 px</td>
+          <td>局部 Z-score + 前后向门控（0.26 mm / 5.1 px）</td></tr>
+      <tr><td class="k">单目单应测起伏斜坡</td><td>63.5° 掠射下受离面视差主导（r=0.80，14.98 cm）</td>
+          <td>改双目 SIFT 对极+物理先验平差（降至 4.93 cm）</td></tr>
       <tr><td class="k">SimCLR“自动标注”</td><td>只学表示不产标签；随机增强破坏几何对应</td>
           <td>改为几何对应对比学习（recall@1: 1.3%→73.7%）</td></tr>
       <tr><td class="k">扩场景学生模型</td><td>24 场景 + 差分输入，全监督 0.385 &lt; 基线 0.506</td>
@@ -349,7 +387,7 @@ PAGE_FAIL = f"""
 
 
 def main():
-    html = f"<!doctype html><html><head><meta charset='utf-8'><style>{CSS}</style></head><body>{PAGE_UPGRADE}{PAGE_BOARD}{PAGE_FLOW}{PAGE_SUP}{PAGE_FAIL}</body></html>"
+    html = f"<!doctype html><html><head><meta charset='utf-8'><style>{CSS}</style></head><body>{PAGE_UPGRADE}{PAGE_DCCRP}{PAGE_BOARD}{PAGE_FLOW}{PAGE_SUP}{PAGE_FAIL}</body></html>"
     os.makedirs(OUT, exist_ok=True)
     html_path = os.path.join(OUT, "new_pages.html")
     with open(html_path, "w", encoding="utf-8") as f:

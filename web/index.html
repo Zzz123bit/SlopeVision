@@ -2,16 +2,30 @@
 <html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>坡镜智安 SlopeVision</title>
 <style>
- body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f7;color:#222}
- header{background:#1f3b57;color:#fff;padding:14px 24px}header h1{margin:0;font-size:20px}header small{opacity:.75}
- main{max-width:1250px;margin:16px auto;padding:0 16px}
- .card{background:#fff;border-radius:8px;padding:14px 18px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
- button{background:#2a7de1;color:#fff;border:0;border-radius:5px;padding:8px 16px;font-size:14px;cursor:pointer;margin-right:6px}
- button:disabled{background:#999}input{padding:6px;border:1px solid #bbb;border-radius:4px;width:340px}
- .kpi{display:flex;gap:12px;flex-wrap:wrap}.kpi div{background:#eef3f8;border-radius:6px;padding:8px 14px;min-width:130px}
- .kpi b{display:block;font-size:22px}.row{display:flex;flex-wrap:wrap;gap:8px}.row img{height:340px}
- .UNRELIABLE{color:#777;font-weight:700}.HIGH{color:#d33}.MEDIUM{color:#e80}.LOW{color:#2a2}pre{background:#111;color:#9f9;padding:8px;max-height:140px;overflow:auto;font-size:12px}
- table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 9px;font-size:13px}
+ body{font-family:"Microsoft YaHei",Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f7;color:#1d2b36}
+ header{background:#16324a;color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+ header h1{margin:0;font-size:20px}header small{opacity:.8;font-weight:400}
+ .hdr-links{display:flex;gap:8px;flex-wrap:wrap}
+ .hdr-links a{font-size:13px;color:#dbeafe;text-decoration:none;border:1px solid #4d7394;border-radius:5px;padding:5px 11px;background:#1f4361}
+ .hdr-links a.real{background:#185a46;border-color:#3a9376;color:#e6fff5;font-weight:600}
+ main{max-width:1260px;margin:16px auto;padding:0 16px}
+ .card{background:#fff;border-radius:8px;padding:15px 18px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
+ .card h3{margin:0 0 8px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+ .subhint{font-size:12.5px;color:#5a6d7e;font-weight:400}
+ button{background:#236fd1;color:#fff;border:0;border-radius:5px;padding:8px 15px;font-size:13.5px;cursor:pointer;margin-right:6px}
+ button:hover{filter:brightness(1.05)}
+ button:disabled{background:#9aa5b1;cursor:not-allowed}
+ button.teal{background:#1b7a5a}button.warnbtn{background:#b55124}
+ input,select{padding:6px 8px;border:1px solid #bcc8d4;border-radius:4px;font-size:13px}
+ input{width:320px}
+ .kpi{display:flex;gap:10px;flex-wrap:wrap}.kpi div{background:#eef4fa;border-radius:6px;padding:8px 14px;min-width:132px;border:1px solid #dde8f3}
+ .kpi.green div{background:#eef9f4;border-color:#cdeadd}
+ .kpi b{display:block;font-size:20px;margin-top:2px;color:#142f40}
+ .row{display:flex;flex-wrap:wrap;gap:8px}.row img{height:340px}
+ .UNRELIABLE{color:#777;font-weight:700}.HIGH{color:#d33}.MEDIUM{color:#e80}.LOW{color:#2a2}
+ pre{background:#101820;color:#9ef0b0;padding:8px 10px;max-height:140px;overflow:auto;font-size:12px;border-radius:5px}
+ table{border-collapse:collapse;width:100%}td,th{border:1px solid #d5dfe8;padding:5px 10px;font-size:13px;text-align:left}
+ th{background:#f2f6fa;color:#1f3b57}
  #viewer{width:100%;height:480px}
  .exgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
  .ex{border:1px solid #d6dde5;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:#fafcfe}
@@ -25,7 +39,7 @@
  #f_visual img{max-width:100%;height:auto;max-height:460px;object-fit:contain}
  .rowline{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:10px 0}
  .fld{font-size:13px;color:#33475b;display:flex;flex-direction:column;gap:4px}
- .fld.grow{flex:1;min-width:320px}
+ .fld.grow{flex:1;min-width:280px}
  .withbtn{display:flex;gap:6px}.withbtn input{flex:1;width:auto}
  button.ghost{background:#eef3f8;color:#2a5d84;border:1px solid #c9d9e6;font-weight:600}
  .inspect{margin:8px 0 2px;font-size:13px;color:#52606c}
@@ -33,7 +47,10 @@
  .chip{background:#eef6ff;border:1px solid #cfe2f5;border-radius:8px;padding:6px 10px;font-size:12.5px;
        display:flex;flex-direction:column;gap:1px;min-width:104px}
  .chip b{font-size:13.5px}.chip i{font-style:normal;color:#5a7488}.chip i.bad{color:#b33}
- .ok{color:#2f7d4f}.bad{color:#b33}
+ .ok{color:#1f7a4c}.bad{color:#b33}
+ .twocol{display:grid;grid-template-columns:1.15fr 0.85fr;gap:16px;align-items:start;margin-top:10px}
+ @media(max-width:920px){.twocol{grid-template-columns:1fr}}
+ .badge-real{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:10px;background:#e4f7ee;color:#116142;border:1px solid #a9dfc4;font-weight:600}
  #fs{display:none;position:fixed;inset:0;background:#0006;z-index:50}
  #fs .box{background:#fff;max-width:780px;margin:6vh auto;border-radius:10px;overflow:hidden;box-shadow:0 10px 36px #0004}
  #fs .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid #e3e9ef}
@@ -46,14 +63,21 @@
  #fs .foot{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-top:1px solid #e3e9ef}
  #fsinfo{font-size:12px;color:#52606c}
 </style>
-<header><h1>坡镜智安 SlopeVision <small>— 低成本视觉三维感知的边坡灾害智能巡检</small> <a href="/live" style="float:right;font-size:13px;color:#cfe0ee;text-decoration:none;border:1px solid #5b7a94;border-radius:5px;padding:4px 10px;margin-top:2px">实时监测看板 →</a></h1></header>
+<header>
+ <h1>坡镜智安 SlopeVision <small>— 低成本视觉三维感知与边坡全天候失稳预警系统</small></h1>
+ <div class="hdr-links">
+  <a class="real" href="/live?src=dccrp">户外 RTK 实测看板 →</a>
+  <a href="/live">实时监测看板 →</a>
+ </div>
+</header>
 <main>
 <div class="card">
- <h3 style="margin-top:0">示范样例 <span id="health" style="font-size:12px;color:#666;font-weight:normal"></span></h3>
+ <h3>轨道一：多时相三维冲刷量测示范样例 <span id="health" class="subhint"></span></h3>
  <div class="exgrid" id="examples">加载中…</div>
 </div>
+
 <div class="card">
- <h3 style="margin-top:0">处理自己的照片</h3>
+ <h3>处理自己的多时相照片 <span class="subhint">COLMAP+SGBM 纯 CPU 全坡面毫米级量测 / VGGT 快速普查</span></h3>
  <div class="rowline">
   <label class="fld grow">照片目录
     <span class="withbtn">
@@ -63,8 +87,8 @@
   </label>
  </div>
  <div class="rowline">
-  <label class="fld">布局文件 <input id="layout" value="layout.json" style="width:340px" onchange="inspectPhotos()" title="layout.json"></label>
-  <label class="fld">重建
+  <label class="fld">布局文件 <input id="layout" value="layout.json" style="width:300px" onchange="inspectPhotos()" title="layout.json"></label>
+  <label class="fld">重建后端
    <select id="backend"><option value="colmap">COLMAP+SGBM (CPU, 推荐量测)</option><option value="vggt">VGGT-1B (GPU, 快速普查, 默认 12 张)</option></select>
   </label>
   <button id="bReal" onclick="runReal()">▶ 处理实拍照片</button>
@@ -76,22 +100,11 @@
  <pre id="log">ready</pre>
 </div>
 
-<div id="fs" onclick="if(event.target===this)fsClose()">
- <div class="box">
-  <div class="bar">
-   <b style="font-size:14px">选择照片目录</b>
-   <input id="fspath" readonly>
-   <button class="ghost" onclick="fsClose()">取消</button>
-  </div>
-  <div id="fslist"></div>
-  <div class="foot"><span id="fsinfo"></span><button onclick="fsPick()">使用此目录</button></div>
- </div>
-</div>
 <div id="out" style="display:none">
  <div class="card" id="exbanner" style="display:none"></div>
  <div class="card" id="warn" style="background:#ffe9e9;border-left:5px solid #d33"></div>
- <div class="card"><h3>结果摘要 <span id="risk"></span> <a id="rep" target="_blank" style="font-size:13px">打开完整报告</a> <a id="board" target="_blank" style="font-size:13px;margin-left:10px">监测看板</a></h3><div class="kpi" id="kpi"></div></div>
- <div class="card"><h3>三维点云 (按时相切换) <span id="ctip" style="font-size:12px;color:#5a7488;font-weight:400"></span></h3>
+ <div class="card"><h3>多时相量测摘要 <span id="risk"></span> <a id="rep" target="_blank" style="font-size:13px">打开完整报告</a> <a id="board" target="_blank" style="font-size:13px;margin-left:10px">监测看板</a></h3><div class="kpi" id="kpi"></div></div>
+ <div class="card"><h3>三维点云 (按时相切换) <span id="ctip" class="subhint"></span></h3>
   <label>时相 <input type="range" id="tslider" min="0" max="0" value="0" style="width:260px"> <span id="tlabel"></span></label>
   <label style="margin-left:14px">着色
     <select id="cmode" onchange="cloud(+$('tslider').value)">
@@ -108,6 +121,64 @@
  <div class="card"><h3>剖面 · 4D 演化 · 防护措施</h3><div class="row" id="f_misc"></div></div>
  <div class="card"><h3>冲沟明细</h3><div id="gl"></div></div>
 </div>
+
+<div class="card">
+ <h3>轨道二：固定机位高频位移反演 <span class="subhint">ArUco RANSAC 正射稳像 + 局部 Z-score 光度归一化 + 双帧梯度/前后向一致性遮挡门控</span></h3>
+ <div class="rowline" style="margin-top:4px">
+  <button class="teal" onclick="runFlowDemo(true,'znorm',1.5)">▶ 降雨压力演示：升级 znorm + FB 门控</button>
+  <button class="warnbtn" onclick="runFlowDemo(true,'raw',null)">▶ 消融对比：原版 raw 光流（无门控）</button>
+  <button class="ghost" onclick="runFlowDemo(false,'znorm',1.5)">▶ 常规抖动基准</button>
+  <a href="/live?src=flow" style="font-size:13px;color:#236fd1;margin-left:6px">在监测看板回放 →</a>
+ </div>
+ <details style="margin-top:8px;font-size:13px;color:#33475b">
+  <summary style="cursor:pointer;font-weight:600">使用自己的固定机位视频或图像序列…</summary>
+  <div class="rowline">
+   <label class="fld grow">视频或序列帧目录 <input id="flow_video" style="width:100%" placeholder="例如 data/clip.mp4 或 data/frames/"></label>
+   <label class="fld">标志布局 JSON <input id="flow_layout" value="layout.json" style="width:200px"></label>
+   <label class="fld">光度模式 <select id="flow_photo"><option value="znorm">znorm (抗润湿/昼夜骤变)</option><option value="raw">raw (原始高斯)</option></select></label>
+   <label class="fld">FB 一致性门控 <select id="flow_fb"><option value="1.5">开启 (1.5 px 滤除遮挡)</option><option value="">关闭</option></select></label>
+   <button onclick="runCustomFlow()">▶ 反演序列</button>
+  </div>
+ </details>
+ <div id="flowOut" style="display:none;margin-top:12px">
+  <div class="kpi" id="flowKpi" style="margin-bottom:10px"></div>
+  <img id="flowImg" alt="固定机位位移反演报告" style="max-width:100%;border:1px solid #d5dfe8;border-radius:6px">
+ </div>
+</div>
+
+<div class="card" id="dccrpCard">
+ <h3>第三方户外真实边坡 RTK 真值验证与算法升级消融 <span class="badge-real">实测数据 · Zenodo 10.5281/zenodo.21441791 (CC BY 4.0)</span></h3>
+ <p style="margin:0 0 10px;font-size:13px;color:#425466;line-height:1.55">
+  场景：户外真实植被边坡（3.4 m × 9.5 m，倾角 42.4°，自然起伏 45.6 cm，视距 6.96 m，掠射角 63.5°），双固定 4K 相机配 <b>CHCNAV i50 RTK</b> 三维真值。
+  严格按 <b>仅首期 Epoch 1（14 点 + 636 对无标注背景 SIFT）一次性标定 → 后 5 期 65 个盲测点</b> 评测（零机器学习），并完成正午→午夜（−85.9% 照度骤降）光流稳定性核验。
+ </p>
+ <div class="kpi green" id="dccrpKpi">加载实测指标中…</div>
+ <div class="twocol">
+  <div>
+   <table id="dccrpTable" style="margin-bottom:10px"></table>
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <a href="/live?src=dccrp"><button class="teal" type="button">打开 3D 户外 RTK 实测看板 →</button></a>
+    <button id="btnDccrpRun" class="ghost" onclick="runDccrpLive()" style="display:none">▶ 现场重跑 65 点 RTK 实测核验</button>
+    <a href="/docs-img/dccrp-rtk-validation.png" target="_blank" style="font-size:13px;color:#236fd1">查看四宫格消融高清大图 ↗</a>
+   </div>
+  </div>
+  <div>
+   <div id="dccrpPlot" style="width:100%;height:275px;border:1px solid #dfe7ef;border-radius:6px;background:#fff"></div>
+  </div>
+ </div>
+</div>
+
+<div id="fs" onclick="if(event.target===this)fsClose()">
+ <div class="box">
+  <div class="bar">
+   <b style="font-size:14px">选择照片目录</b>
+   <input id="fspath" readonly>
+   <button class="ghost" onclick="fsClose()">取消</button>
+  </div>
+  <div id="fslist"></div>
+  <div class="foot"><span id="fsinfo"></span><button onclick="fsPick()">使用此目录</button></div>
+ </div>
+</div>
 </main>
 <script src="/assets/plotly.min.js"></script>
 <script>
@@ -115,8 +186,7 @@ let JID=null, RES=null, EX=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const busy=f=>document.querySelectorAll('button').forEach(b=>{if(!b.dataset.na)b.disabled=f});
-fetch('/api/health').then(r=>r.json()).then(h=>$('health').textContent=`GPU: ${h.gpu||'none'} | VGGT: ${h.vggt_installed?'ok':'未安装'} | COLMAP: ${h.colmap_installed?'ok':'未安装'}`);
-/* ?root=<photo folder> preloads a session so the page can be bookmarked or shared */
+fetch('/api/health').then(r=>r.json()).then(h=>$('health').textContent=`GPU: ${h.gpu||'none'} | VGGT: ${h.vggt_installed?'已安装':'未安装'} | COLMAP: ${h.colmap_installed?'已安装':'未安装'}`);
 (function(){const q=new URLSearchParams(location.search);const r=q.get('root');
   if(r){$('root').value=r;if(q.get('layout'))$('layout').value=q.get('layout');if(q.get('backend'))$('backend').value=q.get('backend');inspectPhotos()}})();
 fetch('/api/examples').then(r=>r.json()).then(list=>{
@@ -128,6 +198,7 @@ fetch('/api/examples').then(r=>r.json()).then(list=>{
       ${th}<p>${esc(e.desc)}</p><p class="meta">演示重点：${esc(e.shows)}</p>
       ${e.available?'':`<div class="na">暂不可用：${esc(e.why)}</div>`}
       <button ${e.available?'':'disabled data-na="1"'} onclick="runExample('${e.id}')">▶ 运行此样例</button></div>`}).join('')});
+
 async function runExample(id){
   document.querySelectorAll('.ex').forEach(d=>d.classList.toggle('active',d.id==='ex_'+id));
   await start('/api/examples/'+id,{method:'POST'})}
@@ -137,6 +208,53 @@ async function runReal(){document.querySelectorAll('.ex').forEach(d=>d.classList
   if(model)body.segmentation_model=model;
   await start('/api/jobs/folder',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify(body)})}
+
+/* ---- 轨道二：固定机位光流反演 ---- */
+async function runFlowDemo(stress,photometric,fb_max_px){
+  await start('/api/demo/flow',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({frames:60,fps:10.0,stress,photometric,fb_max_px})})}
+async function runCustomFlow(){
+  const fb=$('flow_fb').value;
+  await start('/api/jobs/flow',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({video:$('flow_video').value.trim(),layout:$('flow_layout').value.trim(),
+      photometric:$('flow_photo').value,fb_max_px:fb===''?null:parseFloat(fb)})})}
+
+/* ---- 户外真实 RTK 基准卡片 ---- */
+function renderDccrpSummary(d){
+  if(!d||!d.available){$('dccrpKpi').textContent='暂未加载实测汇总数据';return}
+  const s=d.motion_experiment.epoch1_to_65_heldout;
+  const ba=s.stereo_ba, mf=s.mono_flat;
+  const nn=d.lighting_conditions.noon_to_night;
+  const k=(a,b)=>`<div>${a}<b>${b}</b></div>`;
+  const drop2d=((1-ba.pos2d.mae_cm/mf.pos2d.mae_cm)*100).toFixed(1);
+  const dropLight=((1-nn.znorm.fb_p95_px/nn.raw.all_p95_px)*100).toFixed(1);
+  $('dccrpKpi').innerHTML=
+    k('65 盲测点 3D 定位 MAE',ba.pos3d.mae_cm.toFixed(2)+' cm (中位 '+ba.pos3d.median_cm.toFixed(2)+')')+
+    k('坡面 2D 定位 MAE',ba.pos2d.mae_cm.toFixed(2)+' cm (−'+drop2d+'%)')+
+    k('三维位移模长回归',ba.mag_mae_cm.toFixed(2)+' cm · r='+ba.mag_r.toFixed(3))+
+    k('正午→午夜 (−85.9%) 误报',nn.raw.all_p95_px.toFixed(1)+' → '+nn.znorm.fb_p95_px.toFixed(1)+' px (−'+dropLight+'%)');
+  const rows=[
+    ['单目平面单应 (flow.py 基线)',mf.pos2d.mae_cm+' cm','—',mf.mag_mae_cm+' cm',mf.mag_r.toFixed(3)],
+    ['单目 + 2.5D 基准地形求交 (改进 1)',s.mono_dem.pos2d.mae_cm+' cm',s.mono_dem.pos3d.mae_cm+' cm',s.mono_dem.mag_mae_cm+' cm',s.mono_dem.mag_r.toFixed(3)],
+    ['双目鲁棒 DLT 三角化 (纯几何)',s.stereo_dlt.pos2d.mae_cm+' cm',s.stereo_dlt.pos3d.mae_cm+' cm',s.stereo_dlt.mag_mae_cm+' cm',s.stereo_dlt.mag_r.toFixed(3)],
+    ['<b>双目 SIFT对极 + 物理先验平差 (改进 2)</b>','<b>'+ba.pos2d.mae_cm+' cm</b>','<b>'+ba.pos3d.mae_cm+' cm</b>','<b>'+ba.mag_mae_cm+' cm</b>','<b>'+ba.mag_r.toFixed(3)+' (R²='+ba.mag_r2.toFixed(2)+')</b>']
+  ];
+  $('dccrpTable').innerHTML='<tr><th>算法方案 (仅首期 14 点标定 → 65 盲测点)</th><th>2D 定位 MAE</th><th>3D 定位 MAE</th><th>位移模长 MAE</th><th>相关系数 r</th></tr>'+
+    rows.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+  if(d.raw_data_present)$('btnDccrpRun').style.display='inline-block';
+  if(d.scatter_65&&window.Plotly){
+    const gt=d.scatter_65.mgt_cm, pr=d.scatter_65.mpr_ba_cm;
+    const lim=Math.max(...gt,...pr)*1.08;
+    Plotly.react('dccrpPlot',[
+      {x:[0,lim],y:[0,lim],mode:'lines',name:'1:1 真值线',line:{color:'#556',dash:'dash',width:1.4}},
+      {x:gt,y:pr,mode:'markers',name:'65 盲测点',marker:{color:'#1b7a5a',size:7,opacity:0.82}}
+    ],{margin:{l:46,r:14,t:28,b:38},title:{text:'RTK 实测 vs 双目 SIFT 平差位移模长 (cm)',font:{size:12}},
+       xaxis:{title:'RTK 真值 (cm)',range:[0,lim]},yaxis:{title:'反演值 (cm)',range:[0,lim]},
+       showlegend:false,paper_bgcolor:'#fff',plot_bgcolor:'#fff'},{displayModeBar:false,responsive:true});
+  }
+}
+fetch('/api/benchmarks/dccrp').then(r=>r.json()).then(renderDccrpSummary).catch(()=>{});
+async function runDccrpLive(){await start('/api/jobs/dccrp',{method:'POST'})}
 
 /* ---- 照片目录选择器 + 开工前检查 ---- */
 let FSCUR='';
@@ -176,7 +294,6 @@ function inspectPhotos(){
       if(!r.ok){$('pinspect').innerHTML='<span class="bad">⚠ '+esc(j.detail||'无法读取目录')+'</span>';return}
       if(j.layout_ok&&j.layout!==$('layout').value.trim())$('layout').value=j.layout;
       $('layout').title=$('layout').value;
-      $('layout').title=$('layout').value;
       let h='';
       if(j.epochs.length){
         h+='<div class="chips">'+j.epochs.map(e=>'<span class="chip"><b>'+esc(e.name)+'</b>'+
@@ -192,15 +309,46 @@ function inspectPhotos(){
 }
 
 async function start(url,opt){
-  busy(true);$('out').style.display='none';$('log').textContent='starting…';
+  busy(true);$('log').textContent='starting…';
   const r=await fetch(url,opt);if(!r.ok){$('log').textContent=await r.text();busy(false);return}
   JID=(await r.json()).id;poll()}
 async function poll(){
   const j=await (await fetch('/api/jobs/'+JID)).json();
   $('log').textContent=j.status+'\n'+j.log.join('\n');$('log').scrollTop=1e9;
-  if(j.status==='done'){RES=j.result;EX=j.example;show();busy(false)}
+  if(j.status==='done'){
+    RES=j.result;EX=j.example;
+    if(RES&&RES.kind==='flow')showFlowResult();
+    else if(RES&&RES.kind==='dccrp')showDccrpJobResult();
+    else show();
+    busy(false);
+  }
   else if(j.status==='error'){$('log').textContent+='\nERROR '+j.error;busy(false)}
-  else setTimeout(poll,1200)}
+  else setTimeout(poll,900)}
+
+const F=n=>`/api/jobs/${JID}/file/${n}`;
+const imgs=l=>l.map(n=>`<img src="${F(n)}">`).join('');
+
+function showFlowResult(){
+  const d=RES, k=(a,b)=>`<div>${a}<b>${b}</b></div>`;
+  const w=d.warning&&d.warning.time!=null?`触发 @ ${d.warning.time.toFixed(1)} s`:'未触发';
+  let h='';
+  if(d.mode_label)h+=k('测试工况',esc(d.mode_label));
+  if(d.u95_rmse_mm!=null)h+=k('U95 跟踪 RMSE',d.u95_rmse_mm.toFixed(2)+' mm');
+  h+=k('U95 峰值',d.u95_peak_mm.toFixed(2)+(d.true_u95_peak_mm!=null?` (真值 ${d.true_u95_peak_mm.toFixed(1)})`:'')+' mm');
+  h+=k('峰值速率',d.rate_peak_mm_s.toFixed(2)+' mm/s');
+  if(d.valid_ratio_min!=null)h+=k('最低有效像素率',(d.valid_ratio_min*100).toFixed(1)+'%');
+  h+=k('预警判据',w);
+  $('flowKpi').innerHTML=h;
+  if(d.report_png)$('flowImg').src=F(d.report_png)+'?t='+Date.now();
+  $('flowOut').style.display='block';
+  $('flowOut').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function showDccrpJobResult(){
+  renderDccrpSummary({available:true,raw_data_present:true,motion_experiment:RES.motion_experiment,lighting_conditions:RES.lighting_conditions});
+  $('dccrpCard').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
 function banner(iv){
   if(!EX){$('exbanner').style.display='none';return}
   let t=`<b>样例：${esc(EX.title)}</b>`;
@@ -209,10 +357,9 @@ function banner(iv){
     t+=`<br>真值对比（最后一期）：测得冲刷体积 <b>${e.toFixed(2)} L</b>，真值 <b>${g.toFixed(2)} L</b>（${g>0?(e/g*100).toFixed(0)+'%':'-'}）。`+
        `偏低主要来自低于检测阈值的浅层冲刷，属于保守估计。`}
   if(EX.truth_note)t+=`<br>${esc(EX.truth_note)}。`;
-  t+='<br><span style="font-size:12px;color:#556">样例数据为模拟或渲染生成，结果不代表真实土壤上的精度。</span>';
+  t+='<br><span style="font-size:12px;color:#556">该多时相样例为模拟或渲染生成；真实户外边坡 RTK 对标结果见页面下方 DCCRP 实测卡片。</span>';
   $('exbanner').innerHTML=t;$('exbanner').style.display='block'}
-const F=n=>`/api/jobs/${JID}/file/${n}`;
-const imgs=l=>l.map(n=>`<img src="${F(n)}">`).join('');
+
 const visualNames={other:'其他',gully:'冲沟候选',collapse_candidate:'坍塌候选',protection:'防护区',
   unprotected_reference:'未防护对照区',unclassified:'未分类'};
 function showVisual(){
@@ -249,7 +396,9 @@ function show(){
   $('f_misc').innerHTML=imgs([RES.figures.profile,RES.figures.timeline,RES.figures.zones].filter(Boolean));
   $('gl').innerHTML='<table><tr><th>ID</th><th>长 cm</th><th>宽 cm</th><th>平均深 mm</th><th>最大深 mm</th><th>体积 L</th></tr>'+
    iv.gullies.map(g=>`<tr><td>G${g.id}</td><td>${(g.length_m*100).toFixed(1)}</td><td>${(g.width_m*100).toFixed(1)}</td><td>${g.mean_depth_mm.toFixed(1)}</td><td>${g.max_depth_mm.toFixed(1)}</td><td>${g.volume_L.toFixed(3)}</td></tr>`).join('')+'</table>';
-  const s=$('tslider');s.max=RES.clouds.length-1;s.value=s.max;s.oninput=()=>cloud(+s.value);cloud(+s.value)}
+  const s=$('tslider');s.max=RES.clouds.length-1;s.value=s.max;s.oninput=()=>cloud(+s.value);cloud(+s.value);
+  $('out').scrollIntoView({behavior:'smooth',block:'start'});
+}
 let LASTP=null;
 async function cloud(i){
   $('tlabel').textContent=RES.epochs[i].name;
@@ -261,7 +410,7 @@ async function cloud(i){
   else{mk.color=p.z;mk.colorscale='Viridis';mk.cmin=-0.03;mk.cmax=0.03;$('ctip').textContent='按高程着色（蓝高红低）';}
   Plotly.react('viewer',[{type:'scatter3d',mode:'markers',x:p.x,y:p.y,z:p.z,marker:mk}],
    {margin:{l:0,r:0,t:0,b:0},scene:{aspectmode:'data',zaxis:{range:[-0.15,0.15]}}})}
-function parsePly(buf){ // binary little-endian PLY (float32 xyz [+ uchar rgba])
+function parsePly(buf){
   const u8=new Uint8Array(buf);const head=new TextDecoder().decode(u8.slice(0,600));
   const n=+head.match(/element vertex (\d+)/)[1];const off=head.indexOf('end_header\n')+11;
   const props=[...head.slice(0,off).matchAll(/property (\w+) (\w+)/g)];const sz={float:4,double:8,uchar:1,uint8:1,float32:4,float64:8,char:1,short:2,ushort:2,int:4};

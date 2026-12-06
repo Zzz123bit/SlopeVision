@@ -196,15 +196,42 @@ def normalize_photometric(gray, mode="znorm", sigma=15.0, eps=8.0):
     return np.clip(128.0 + 42.0 * (g - mu) / sd, 0.0, 255.0).astype(np.uint8)
 
 
+def calc_flow_fb(dis, ref_gray, cur_gray, fb_max_px=1.5, min_grad=5.0):
+    """Forward-backward consistency + texture gradient gating for dense optical flow.
+
+    Suppresses false displacement spikes caused by foreground occlusions (operators, raindrops,
+    wind-blown leaves) and low-SNR night shadows while preserving smooth slope deformation.
+    """
+    f12 = dis.calc(ref_gray, cur_gray, None)
+    if fb_max_px is None or fb_max_px <= 0:
+        return f12, np.ones(ref_gray.shape, dtype=bool)
+    f21 = dis.calc(cur_gray, ref_gray, None)
+    h, w = ref_gray.shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    bx = cv2.remap(f21[:, :, 0], xx + f12[:, :, 0], yy + f12[:, :, 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    by = cv2.remap(f21[:, :, 1], xx + f12[:, :, 0], yy + f12[:, :, 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    fb = np.hypot(f12[:, :, 0] + bx, f12[:, :, 1] + by)
+    valid = fb <= float(fb_max_px)
+    if min_grad is not None and min_grad > 0:
+        gx1 = cv2.Sobel(ref_gray, cv2.CV_32F, 1, 0, ksize=3)
+        gy1 = cv2.Sobel(ref_gray, cv2.CV_32F, 0, 1, ksize=3)
+        gx2 = cv2.Sobel(cur_gray, cv2.CV_32F, 1, 0, ksize=3)
+        gy2 = cv2.Sobel(cur_gray, cv2.CV_32F, 0, 1, ksize=3)
+        thr = float(min_grad)
+        valid &= (np.hypot(gx1, gy1) >= thr) & (np.hypot(gx2, gy2) >= thr)
+    return f12, valid
+
+
 def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=None,
-           warning=None, progress=True, out_fields=64, photometric="znorm"):
+           warning=None, progress=True, out_fields=64, photometric="znorm", fb_max_px=1.5):
     """Invert displacement from a fixed-camera sequence.
 
     frames : list of BGR arrays (or a video path / directory of images)
     markers: {id: [x, y]} in mm (or metres, auto-detected) or a layout JSON path
     photometric: 'znorm' (illumination/wetting invariant, default) | 'raw' (legacy Gaussian blur)
-    Returns dict with per-frame {t, u95, mean, peak, rate, field (out_fields^2, mm), markers} and the
-    warning state. The displacement field is measured against the first frame, in millimetres.
+    fb_max_px: forward-backward consistency threshold in px (None to disable occlusion gating)
+    Returns dict with per-frame {t, u95, mean, peak, rate, valid_ratio, field (out_fields^2, mm), markers}
+    and the warning state. The displacement field is measured against the first frame, in millimetres.
     """
     layout_dict, markers_mm = normalise_markers(markers)
     dict_name = dict_name or layout_dict
@@ -218,7 +245,7 @@ def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=No
     ref_ortho, shape = None, None
     roi = None
     out = {"frames": [], "meta": {"fps": fps, "mm_per_px": mm_per_px, "n_frames": len(frames),
-                                  "photometric": photometric,
+                                  "photometric": photometric, "fb_max_px": fb_max_px,
                                   "markers": {str(k): list(v) for k, v in markers_mm.items()},
                                   "warning": warning}, "warning": None}
     dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
@@ -244,8 +271,9 @@ def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=No
         if ref_ortho is None:
             ref_ortho = cur
             roi = _roi_mask(gray.shape, max(2, int(0.04 * min(gray.shape))))
-        flow = dis.calc(ref_ortho, cur, None)           # px, reference -> current
-        U = flow * mm_per_px                            # mm
+        flow_px, valid = calc_flow_fb(dis, ref_ortho, cur, fb_max_px=fb_max_px)
+        valid_ratio = float(valid[roi].mean())
+        U = np.where(valid[..., None], flow_px * mm_per_px, 0.0)
         mag = np.hypot(U[..., 0], U[..., 1])
         vals = mag[roi]
         step = max(1, gray.shape[0] // out_fields)
@@ -255,6 +283,7 @@ def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=No
             "u95": float(np.percentile(vals, 95)),
             "mean": float(vals.mean()),
             "peak": float(vals.max()),
+            "valid_ratio": round(valid_ratio, 4),
             "markers": int(n_used),
             "pose_reused": bool(reused),
             "rms_px": None if np.isnan(rms) else float(rms),
@@ -315,6 +344,9 @@ def save_report(result, out_png, title="固定机位位移反演"):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
+    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans CJK SC", "DejaVu Sans"]
+    plt.rcParams["axes.unicode_minus"] = False
 
     fr = result["frames"]
     if not fr:

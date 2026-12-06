@@ -16,6 +16,9 @@
   header .t{font-size:17px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums}
   header .tag{font-size:11.5px;font-weight:700;color:#8a1c15;background:#fdecea;border:1px solid #f0b6b0;
               border-radius:3px;padding:3px 8px}
+  header .tag.real{color:#0f5a3c;background:#e6f6ee;border-color:#9dd8ba}
+  header .backlink{font-size:12px;color:var(--navy);text-decoration:none;border:1px solid var(--line);
+                   background:#f4f7f9;border-radius:4px;padding:4px 9px}
   .srctabs{display:flex;gap:4px;margin-left:6px}
   .srctabs button{font-size:12px;padding:4px 10px;border:1px solid var(--line);background:#eef3f8;
                   color:var(--navy);border-radius:4px;cursor:pointer}
@@ -54,6 +57,7 @@
   .alertbar{margin-top:7px;font-size:12.5px;font-weight:700;border-radius:3px;padding:7px 10px;
             background:#eef4f8;border:1px solid #cfe0ea;color:#33556b}
   .alertbar.on{background:#fdecea;border-color:#f0b6b0;color:#8a1c15}
+  .alertbar.ok{background:#e6f6ee;border-color:#9dd8ba;color:#0f5a3c}
   .ctrl{grid-column:1/3;display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);
         border-radius:4px;padding:8px 12px}
   .ctrl button{background:var(--teal);color:#fff;border:0;border-radius:4px;padding:6px 14px;font-size:13px;
@@ -78,10 +82,12 @@
   <span class="srctabs" id="srcTabs">
     <button data-src="sim" class="on">模拟演示</button>
     <button data-src="flow">位移反演回放</button>
+    <button data-src="dccrp">户外 RTK 实测 (DCCRP)</button>
   </span>
   <span class="sc" id="scenario"></span>
   <div class="right"><span class="t" id="tbig">t = 0.0 s</span>
-    <span class="tag" id="srctag">模拟演示 · 非实测</span></div>
+    <span class="tag" id="srctag">模拟演示 · 非实测</span>
+    <a class="backlink" href="/">← 巡检控制台</a></div>
 </header>
 <div id="load">正在生成时间序列…</div>
 
@@ -128,14 +134,15 @@
     <span class="spd" id="spd"><button data-s="1">1×</button><button data-s="4" class="on">4×</button>
       <button data-s="8">8×</button></span>
   </div>
-  <div class="foot">模拟演示与合成基准回放均为非实测数据；阈值与预警判据需按试验标定。</div>
+  <div class="foot" id="footnote">模拟演示与合成基准回放均为非实测数据；「户外 RTK 实测」标签页为 Zenodo 21441791 真实自然边坡 CHCNAV i50 RTK 对标数据。</div>
 </main>
 
 <script>
 /* ============================== 状态 ============================== */
-let SRC='sim';                 // sim | flow
+let SRC='sim';                 // sim | flow | dccrp
 let S=null;                    // 模拟序列
 let FLOW=null;                 // 位移反演结果（按需加载）
+let DCCRP=null;                // 第三方户外真实边坡 RTK 数据（按需加载）
 let SRC_DATA=null;             // 当前数据源
 let F=0, playing=false, speed=4, timer=null;
 let sceneGd=null, dodGd=null, chartGd=null;
@@ -160,9 +167,10 @@ async function boot(){
   sceneGd=$('scene'); dodGd=$('dodMap'); chartGd=$('chart');
   buildMeshInit(); buildPhasebar();
   const q=new URLSearchParams(location.search);
-  const src=q.get('src')==='flow'?'flow':'sim';
-  await switchSource(src, !src.includes('flow'));
-  if(q.get('t')!==null && q.get('t')!==''){const i=Math.round(parseFloat(q.get('t'))*10); render(Math.max(0,Math.min(SRC_DATA.frames.length-1,i)));}
+  const qs=q.get('src');
+  const src=(qs==='flow'||qs==='dccrp')?qs:'sim';
+  await switchSource(src, src==='sim');
+  if(q.get('t')!==null && q.get('t')!==''){const i=Math.round(parseFloat(q.get('t'))*(src==='dccrp'?1:10)); render(Math.max(0,Math.min(SRC_DATA.frames.length-1,i)));}
   $('load').style.display='none';
   if(q.get('play')==='1') start();
 }
@@ -181,30 +189,53 @@ async function switchSource(src, first){
     }
     SRC_DATA=FLOW;
     flowMode=true;
+    $('scenario').textContent=S.meta.scenario||'';
     $('t1').textContent='位移幅值曲面'; $('sceneHint').textContent='2D 反演 · mm';
     $('t2').textContent='相机帧与位移场'; $('h2hint').textContent='机位图像 → 位移幅值';
     $('t3').textContent='U95 与位移速率'; $('h3hint').textContent='速率 = U95 位移的时间导数';
     $('k1lab').textContent='U95 位移'; $('k3lab').textContent='峰值位移';
     $('cbname').textContent='位移幅值 / mm';
-    $('srctag').textContent='合成基准回放 · 非实测';
+    $('srctag').className='tag'; $('srctag').textContent='合成基准回放 · 非实测';
     $('sceneMode').style.display='none';
     $('phasebar').style.display='none';
     buildFlowScene(); buildFlowMap(); buildFlowChart();
+  } else if(SRC==='dccrp'){
+    if(!DCCRP){
+      $('load').style.display='flex'; $('load').textContent='正在加载户外真实 RTK 对标数据…';
+      const r=await fetch('/assets/live_dccrp.json');
+      DCCRP=await r.json();
+      DCCRP.frames=DCCRP.epochs;
+      DCCRP.meta={duration:DCCRP.epochs[DCCRP.epochs.length-1].t};
+      $('load').style.display='none';
+    }
+    SRC_DATA=DCCRP;
+    flowMode=false;
+    $('scenario').textContent='户外自然边坡 (3.4×9.5 m · 倾角 42.4° · 视距 6.96 m)';
+    $('t1').textContent='三维自然边坡与 RTK 实测测杆'; $('sceneHint').textContent='绿圆: RTK 真值 · 橙菱: 双目 SIFT 平差反演';
+    $('t2').textContent='户外实拍与逐杆位移对标'; $('h2hint').textContent='右相机实拍 → 13 根测杆位移对比 (cm)';
+    $('t3').textContent='多期位移演化真值对标'; $('h3hint').textContent='仅首期 14 点标定 → 后 5 期 65 点盲测';
+    $('k1lab').textContent='当期 U95 位移'; $('k3lab').textContent='当期 3D 定位 MAE';
+    $('cbname').textContent='逐杆三维位移 / cm';
+    $('srctag').className='tag real'; $('srctag').textContent='第三方户外实测 · Zenodo 21441791 (RTK 真值)';
+    $('sceneMode').style.display='none';
+    $('phasebar').style.display='none';
+    buildDccrpScene(); buildDccrpMap(); buildDccrpChart();
   } else {
     SRC_DATA=S; flowMode=false;
+    $('scenario').textContent=S.meta.scenario||'';
     $('t1').textContent='三维土箱试验模型'; $('sceneHint').textContent='实体块体 · 高程场网格';
     $('t2').textContent='相机监测与全场冲刷反演'; $('h2hint').textContent='机位图像 → 累计冲刷云图';
     $('t3').textContent='冲刷速率监测与预警'; $('h3hint').textContent='速率 = 最大下切时间导数';
     $('k1lab').textContent='U95 冲刷深度'; $('k3lab').textContent='累计冲刷';
     $('cbname').textContent='累积冲刷 / mm';
-    $('srctag').textContent='模拟演示 · 非实测';
+    $('srctag').className='tag'; $('srctag').textContent='模拟演示 · 非实测';
     $('sceneMode').style.display='';
     $('phasebar').style.display='';
     buildDod(); buildChart(); applyMode(sceneMode);
   }
   const n=SRC_DATA.frames.length;
   $('seek').max=n-1; $('seek').value=0;
-  $('clock').textContent='0.0 / '+fmt(SRC_DATA.meta.duration)+' s';
+  $('clock').textContent=SRC==='dccrp'?('0.0 / '+fmt(SRC_DATA.meta.duration)+' min'):('0.0 / '+fmt(SRC_DATA.meta.duration)+' s');
   render(0);
 }
 
@@ -434,8 +465,97 @@ function render(i){
   if(!SRC_DATA) return;
   const n=SRC_DATA.frames.length;
   F=Math.max(0,Math.min(n-1,i));
-  if(SRC==='flow') renderFlow(F); else renderSim(F);
+  if(SRC==='flow') renderFlow(F);
+  else if(SRC==='dccrp') renderDccrp(F);
+  else renderSim(F);
   $('seek').value=F;
+}
+
+function buildDccrpScene(){
+  const sf=DCCRP.surface, b14=DCCRP.base_marker_14, ep0=DCCRP.epochs[0];
+  Plotly.newPlot(sceneGd,[
+    {type:'surface', x:sf.E, y:sf.N, z:sf.H,
+     colorscale:[[0,'#3e5c3a'],[0.45,'#6b8e4e'],[0.8,'#9ab36c'],[1,'#c2cfa0']],
+     opacity:0.78, showscale:false, hoverinfo:'skip',
+     lighting:{ambient:0.68,diffuse:0.65,specular:0.05,roughness:0.95}},
+    {type:'scatter3d', mode:'markers+text', name:'CHCNAV RTK 真值',
+     x:ep0.markers.map(m=>m.rtk[0]), y:ep0.markers.map(m=>m.rtk[1]), z:ep0.markers.map(m=>m.rtk[2]),
+     text:ep0.markers.map(m=>'M'+m.id), textposition:'top center', textfont:{size:9,color:'#0c4a30'},
+     marker:{size:6, color:'#0f7a4c', line:{color:'#fff',width:1}}},
+    {type:'scatter3d', mode:'markers', name:'双目 SIFT 平差反演',
+     x:ep0.markers.map(m=>m.ba[0]), y:ep0.markers.map(m=>m.ba[1]), z:ep0.markers.map(m=>m.ba[2]),
+     marker:{size:5.5, symbol:'diamond', color:'#d95f02', line:{color:'#fff',width:0.8}}},
+    {type:'scatter3d', mode:'lines', name:'相对首期位移矢量',
+     x:[], y:[], z:[], line:{color:'#b3261e', width:4}, hoverinfo:'skip'},
+    {type:'scatter3d', mode:'markers+text', name:'坡脚基准杆 M14',
+     x:[b14[0]], y:[b14[1]], z:[b14[2]], text:['基准 M14'], textposition:'top center',
+     textfont:{size:9,color:'#142f40'}, marker:{size:7, symbol:'square', color:'#142f40'}}
+  ],{margin:{l:0,r:0,t:0,b:0}, showlegend:true,
+     legend:{x:0.01,y:0.98,bgcolor:'rgba(255,255,255,0.82)',font:{size:10}},
+     scene:{xaxis:{title:'E (m)',backgroundcolor:'#f8faf9',showbackground:true},
+            yaxis:{title:'N (m)',backgroundcolor:'#f8faf9',showbackground:true},
+            zaxis:{title:'H (m)',backgroundcolor:'#f8faf9',showbackground:true},
+            aspectmode:'data', camera:{eye:{x:1.55,y:-1.15,z:0.72}}},
+     paper_bgcolor:'rgba(0,0,0,0)', displayModeBar:false},{displayModeBar:false,responsive:true});
+}
+
+function buildDccrpMap(){
+  const ep0=DCCRP.epochs[0], ids=ep0.markers.map(m=>'M'+m.id);
+  Plotly.newPlot(dodGd,[
+    {type:'bar', name:'RTK 真值', x:ids, y:ep0.markers.map(m=>m.disp_rtk_cm), marker:{color:'#1f7a58'}},
+    {type:'bar', name:'双目反演', x:ids, y:ep0.markers.map(m=>m.disp_ba_cm), marker:{color:'#d96b27'}}
+  ],{barmode:'group', margin:{l:36,r:8,t:22,b:26}, paper_bgcolor:'#fff', plot_bgcolor:'#fff',
+     showlegend:true, legend:{orientation:'h',x:0,y:1.16,font:{size:9.5}},
+     yaxis:{title:{text:'位移 (cm)',font:{size:10}}, range:[0,62], gridcolor:'#eef2f5'},
+     xaxis:{tickfont:{size:9}}}, {displayModeBar:false,responsive:true});
+}
+
+function buildDccrpChart(){
+  const ts=DCCRP.epochs.map(e=>e.t);
+  Plotly.newPlot(chartGd,[
+    {x:ts, y:DCCRP.epochs.map(e=>e.mean_rtk_cm), mode:'lines+markers', name:'RTK 实测均值',
+     line:{color:'#0f7a4c',width:2.4}, marker:{size:6}},
+    {x:ts, y:DCCRP.epochs.map(e=>e.mean_ba_cm), mode:'lines+markers', name:'双目 SIFT 平差 (改进2)',
+     line:{color:'#1f3b57',width:2.2,dash:'dash'}, marker:{size:6,symbol:'diamond'}},
+    {x:ts, y:DCCRP.epochs.map(e=>e.mean_mono_cm), mode:'lines+markers', name:'单目平面单应 (原基线)',
+     line:{color:'#c44536',width:1.8,dash:'dot'}, marker:{size:5}}
+  ],{margin:{l:46,r:16,t:14,b:30}, paper_bgcolor:'#fff', plot_bgcolor:'#fff', displayModeBar:false,
+     showlegend:true, legend:{orientation:'h',x:0,y:1.15,font:{size:9.5}},
+     xaxis:{title:{text:'观测时刻 / min (Epochs 1–6)',font:{size:10.5}}, gridcolor:'#eef2f5', range:[-2,98]},
+     yaxis:{title:{text:'13 杆平均位移 (cm)',font:{size:10.5}}, gridcolor:'#eef2f5', range:[0,36]}},
+    {displayModeBar:false,responsive:true});
+}
+
+function renderDccrp(i){
+  const ep=DCCRP.epochs[i], ep0=DCCRP.epochs[0];
+  const lx=[], ly=[], lz=[];
+  ep.markers.forEach((m,k)=>{
+    const p0=ep0.markers[k].rtk;
+    lx.push(p0[0], m.ba[0], null); ly.push(p0[1], m.ba[1], null); lz.push(p0[2], m.ba[2], null);
+  });
+  Plotly.restyle(sceneGd,{
+    x:[ep.markers.map(m=>m.rtk[0]), ep.markers.map(m=>m.ba[0]), lx],
+    y:[ep.markers.map(m=>m.rtk[1]), ep.markers.map(m=>m.ba[1]), ly],
+    z:[ep.markers.map(m=>m.rtk[2]), ep.markers.map(m=>m.ba[2]), lz]
+  },[1,2,3]);
+  Plotly.restyle(dodGd,{y:[ep.markers.map(m=>m.disp_rtk_cm), ep.markers.map(m=>m.disp_ba_cm)]},[0,1]);
+  if(ep.view && $('cam').src!==ep.view) $('cam').src=ep.view;
+  $('fno').textContent='E0'+ep.epoch;
+  $('ft').textContent=fmt(ep.t)+' min';
+  $('k_u95').innerHTML=ep.u95_ba_cm.toFixed(1)+'<em>cm (真值 '+ep.u95_rtk_cm.toFixed(1)+')</em>';
+  const prev=i>0?DCCRP.epochs[i-1]:ep;
+  const dt=Math.max(ep.t-prev.t, 1.0);
+  const rate=i>0?Math.abs(ep.mean_ba_cm-prev.mean_ba_cm)/dt:0;
+  $('k_rate').innerHTML=rate.toFixed(2)+'<em>cm/min</em>';
+  $('k_ero').innerHTML=ep.pos_mae_cm.toFixed(2)+'<em>cm</em>';
+  Plotly.relayout(chartGd,{shapes:[{type:'line',x0:ep.t,x1:ep.t,y0:0,y1:1,yref:'paper',line:{color:'#0f7a4c',width:2}}]});
+  $('phase').textContent=ep.label;
+  $('phaseSub').textContent=i===0?'14 根控制杆 + 636 对自然背景 SIFT 一次性标定':'完全盲测（零未来帧泄漏） · 当期 13 杆 3D MAE = '+ep.pos_mae_cm.toFixed(2)+' cm';
+  $('tbig').textContent='Epoch '+ep.epoch+' ('+fmt(ep.t)+' min)';
+  $('clock').textContent=fmt(ep.t)+' / '+fmt(DCCRP.meta.duration)+' min';
+  const baAll=DCCRP.motion_experiment.epoch1_to_65_heldout.stereo_ba;
+  const w=$('warn'); w.className='alertbar ok';
+  w.textContent='✓ 盲测 65 点汇总：3D 定位 MAE '+baAll.pos3d.mae_cm.toFixed(2)+' cm（中位 '+baAll.pos3d.median_cm.toFixed(2)+' cm）｜位移模长 MAE '+baAll.mag_mae_cm.toFixed(2)+' cm｜r = '+baAll.mag_r.toFixed(3)+'（优于论文 GP 回归 6.70 cm）';
 }
 
 function renderSim(i){
@@ -542,7 +662,8 @@ function flowWarn(t){
 
 /* ============================== 播放控制 ============================== */
 function start(){if(playing)return;playing=true;$('play').textContent='⏸ 暂停';
-  const dt=1000/(10*speed);timer=setInterval(()=>render(F+1>=SRC_DATA.frames.length?SRC_DATA.frames.length-1:F+1),dt);}
+  const dt=SRC==='dccrp'?Math.max(220,1800/speed):1000/(10*speed);
+  timer=setInterval(()=>{if(F+1>=SRC_DATA.frames.length){pause();render(SRC_DATA.frames.length-1);}else render(F+1);},dt);}
 function pause(){playing=false;clearInterval(timer);timer=null;$('play').textContent='▶ 播放';}
 $('play').onclick=()=>playing?pause():start();
 $('reset').onclick=()=>{pause();render(0);};

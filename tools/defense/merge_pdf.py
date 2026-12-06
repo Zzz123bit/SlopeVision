@@ -23,14 +23,14 @@ GREY = (0.298, 0.388, 0.439)
 
 base = fitz.open(BASE)
 new = fitz.open(NEW)
-if len(base) < 12 or len(new) < 5:
+if len(base) < 12 or len(new) < 6:
     raise SystemExit(f"unexpected inputs: base={len(base)} new={len(new)}")
 
 doc = fitz.open()
 doc.insert_pdf(base, from_page=0, to_page=10)   # 设计版 1-11（封面 … 未来改进计划）
-doc.insert_pdf(new, from_page=0, to_page=3)     # 核心算法升级；七、监测看板；八、固定机位位移反演；九、自监督标注
+doc.insert_pdf(new, from_page=0, to_page=4)     # 核心算法升级；户外RTK实测；七、监测看板；八、固定机位；九、自监督标注
 doc.insert_pdf(base, from_page=11, to_page=11)  # 附录：演示、数据来源与复现
-doc.insert_pdf(new, from_page=4, to_page=4)     # 附录 B/C：失败记录与被纠正的结论
+doc.insert_pdf(new, from_page=5, to_page=5)     # 附录 B/C：失败记录与被纠正的结论
 total = len(doc)
 print("pages:", total)
 

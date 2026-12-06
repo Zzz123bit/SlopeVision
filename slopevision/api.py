@@ -26,6 +26,15 @@ class FlowReq(BaseModel):
     fps: float = 10.0
     mm_per_px: float = 1.0
     photometric: str = "znorm"      # znorm (illumination/wetting invariant) | raw
+    fb_max_px: Optional[float] = 1.5
+
+
+class FlowDemoReq(BaseModel):
+    frames: int = 60
+    fps: float = 10.0
+    stress: bool = True
+    photometric: str = "znorm"
+    fb_max_px: Optional[float] = 1.5
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -217,6 +226,16 @@ def run_folder(req: FolderReq):
     return _brief(service.folder_job(req.root, req.layout, req.backend, cfg, **kw))
 
 
+@app.get("/docs-img/{name}")
+def docs_img(name: str):
+    """Serve documentation validation charts for offline inspection in the local web UI."""
+    root = os.path.abspath(os.path.join(os.path.dirname(WEB), "docs", "images"))
+    p = os.path.abspath(os.path.join(root, name))
+    if not p.startswith(root + os.sep) or not os.path.isfile(p):
+        raise HTTPException(404, "not found")
+    return FileResponse(p)
+
+
 @app.post("/api/jobs/flow")
 def run_flow(req: FlowReq):
     if not (os.path.isfile(req.video) or os.path.isdir(req.video)):
@@ -226,7 +245,46 @@ def run_flow(req: FlowReq):
     if req.photometric not in ("znorm", "raw"):
         raise HTTPException(400, f"unknown photometric mode: {req.photometric}")
     return _brief(service.flow_job(req.video, req.layout, fps=req.fps, mm_per_px=req.mm_per_px,
-                                   photometric=req.photometric))
+                                   photometric=req.photometric, fb_max_px=req.fb_max_px))
+
+
+@app.post("/api/demo/flow")
+def run_flow_demo(req: FlowDemoReq):
+    if req.photometric not in ("znorm", "raw"):
+        raise HTTPException(400, f"unknown photometric mode: {req.photometric}")
+    n = max(15, min(int(req.frames), 180))
+    return _brief(service.flow_demo_job(frames=n, fps=req.fps, stress=req.stress,
+                                        photometric=req.photometric, fb_max_px=req.fb_max_px))
+
+
+@app.get("/api/benchmarks/dccrp")
+def get_dccrp_benchmark():
+    """Return pre-verified DCCRP real outdoor RTK & lighting validation summary + local raw-data status."""
+    import json
+    live_json = os.path.join(WEB, "live_dccrp.json")
+    raw_dir = os.path.join(os.path.dirname(WEB), "data", "dccrp", "extracted", "04_Motion_Experiment")
+    if not os.path.isfile(live_json):
+        return {"available": False, "raw_data_present": os.path.isdir(raw_dir)}
+    with open(live_json, encoding="utf-8") as f:
+        data = json.load(f)
+    return {
+        "available": True,
+        "raw_data_present": os.path.isdir(raw_dir),
+        "dataset": data.get("dataset"),
+        "motion_experiment": data.get("motion_experiment"),
+        "lighting_conditions": data.get("lighting_conditions"),
+        "scatter_65": data.get("scatter_65"),
+    }
+
+
+@app.post("/api/jobs/dccrp")
+def run_dccrp_job(root: Optional[str] = None):
+    raw_dir = os.path.abspath(root.strip()) if root and root.strip() else os.path.join(
+        os.path.dirname(WEB), "data", "dccrp", "extracted"
+    )
+    if not os.path.isdir(os.path.join(raw_dir, "04_Motion_Experiment")):
+        raise HTTPException(400, f"DCCRP raw folder not found: {raw_dir} (download Zenodo 21441791 into data/dccrp/extracted)")
+    return _brief(service.dccrp_job(raw_dir))
 
 
 @app.get("/api/examples")

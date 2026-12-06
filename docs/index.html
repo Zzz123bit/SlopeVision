@@ -162,7 +162,7 @@
     <section class="wrap section board-section" id="board" aria-labelledby="board-title">
       <div class="section-heading">
         <h2 id="board-title">实时监测看板</h2>
-        <p>同一套 DEM 与差分结果驱动的四面板监测界面：三维土箱实体块体随降雨历时演化、机位图像与全场冲刷反演、速率曲线与实时预警，右上角阶段条标出当前阶段。看板可在「模拟演示 / 位移反演回放」之间切换：后者的数据来自固定机位位移反演（ArUco 单应性 + DIS 光流）。需要本地服务运行（<code>python -m uvicorn slopevision.api:app --port 8000</code>，打开 <code>http://127.0.0.1:8000/live</code>）；下面是它的录屏。</p>
+        <p>同一套 DEM 与差分结果驱动的四面板监测界面：三维坡面随历时演化、机位图像与全场反演、速率曲线与实时预警。看板支持在「模拟演示 / 位移反演回放 / 户外 RTK 实测（DCCRP）」三套数据源之间切换：其中户外实测模式直接展示 Zenodo 21441791 真实自然边坡的 CHCNAV i50 RTK 三维真值与双目平差对标结果。本地服务运行后（<code>python -m uvicorn slopevision.api:app --port 8000</code>），可打开 <code>http://127.0.0.1:8000/live</code> 或 <code>/live?src=dccrp</code> 交互体验。</p>
       </div>
       <div class="board-layout">
         <figure class="board-video">
@@ -170,7 +170,7 @@
             <source src="media/live-board-demo.mp4" type="video/mp4">
             你的浏览器不支持内嵌视频，可<a href="media/live-board-demo.mp4">直接下载</a>。
           </video>
-          <figcaption>录屏 11.5 秒，覆盖 0–90 s 降雨历时。模拟演示，非实测数据。另可切换「位移反演回放」数据源（<code>/live?src=flow</code>，<a href="images/live-flow-mode.png">查看截图</a>）。</figcaption>
+          <figcaption>录屏 11.5 秒，覆盖 0–90 s 降雨历时。模拟演示，非实测数据。另可切换「位移反演回放」（<code>/live?src=flow</code>，<a href="images/live-flow-mode.png">查看截图</a>）与「户外 RTK 实测（DCCRP）」（<code>/live?src=dccrp</code>，<a href="images/live-dccrp-mode.png">查看实测看板截图</a>）。</figcaption>
         </figure>
         <div class="board-points">
           <article class="board-point">
@@ -242,8 +242,8 @@
           <p id="bench-note">升级宽画幅立体校正（alpha=1.0）与交会角像对筛选后，COLMAP + SGBM 在纯 CPU 上恢复全部 18/18 测点（R² = 0.928，冲沟长度误差 1.9 cm）。<a href="images/colmap-upgrade.png">查看改造前后对比图</a></p>
         </div>
         <div class="validation-aside">
-          <h3>真实照片端到端验证待完成</h3>
-          <p>已在真实土箱激光地形上复现差分。下一步采集带控制点的多时相照片，用已知体积的凹坑和独立深度测点检验误差。</p>
+          <h3>户外 RTK 真值已闭环 · 室内标定坑待补</h3>
+          <p>已在 USDA 真实土箱激光 DEM 上验证差分流程，并在 DCCRP 户外真实自然边坡上用 65 个盲测 RTK 点完成相机三维定位与昼夜光流稳定性验证；下一步补测自采室内土箱挖坑称重体积真值。</p>
           <a class="text-link" href="https://github.com/Zzz123bit/SlopeVision/blob/main/docs/%E7%9C%9F%E5%AE%9E%E5%9C%9F%E7%AE%B1%E6%95%B0%E6%8D%AE.md">查看数据与验证方法 <span aria-hidden="true">↗</span></a>
         </div>
       </div>
@@ -253,6 +253,39 @@
         <figcaption>
           <p>真实土箱激光地形 · 已用降雨前后两期扫描验证差分流程</p>
           <a class="text-link" href="https://doi.org/10.5281/zenodo.11478054">公开数据（CC BY 4.0） <span aria-hidden="true">↗</span></a>
+        </figcaption>
+      </figure>
+
+      <div class="validation-grid" style="margin-top:18px">
+        <div class="evidence">
+          <table>
+            <caption>户外真实自然边坡 RTK 盲测 · 仅首期 14 点标定 → 后 5 期 65 点（Zenodo 21441791）</caption>
+            <thead>
+              <tr><th scope="col">几何反演方案</th><th scope="col">坡面 2D MAE</th><th scope="col">三维定位 MAE</th><th scope="col">位移模长 MAE / r</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">单目平面单应（flow.py 基线）</th><td>14.98 cm</td><td>—</td><td>6.30 cm / 0.763</td></tr>
+              <tr><th scope="row">单目 + 2.5D 基准地形求交（改进 1）</th><td>11.83 cm</td><td>13.51 cm</td><td>5.80 cm / 0.802</td></tr>
+              <tr><th scope="row">双目鲁棒 DLT 三角化</th><td>5.58 cm</td><td>6.43 cm</td><td>3.89 cm / 0.905</td></tr>
+              <tr><th scope="row"><strong>双目 SIFT 对极 + 物理先验平差（改进 2）</strong></th><td><strong>4.93 cm</strong></td><td><strong>5.87 cm</strong></td><td><strong>3.37 cm / 0.918</strong></td></tr>
+            </tbody>
+          </table>
+          <p>在 3.4 × 9.5 m、倾角 42.4°、视距 6.96 m（掠射角 63.5°）的真实草坡上，零机器学习联合平差将 2D 定位误差降低 67.1%，盲测三维定位中位误差 4.54 cm，优于数据集 GP 机器学习回归盲测（6.70 cm）。</p>
+        </div>
+        <div class="validation-aside">
+          <h3>昼夜 −85.9% 照度骤降实测</h3>
+          <p>同一户外静止边坡从正午（灰度 168.8）到午夜（23.8），原始光流虚假位移 U95 飙至 59.8 px；启用 <code>znorm + 前后向一致性门控</code> 后压至 <strong>5.1 px（降幅 91.5%）</strong>，有效覆盖率 70.9%。</p>
+          <a class="text-link" href="images/dccrp-rtk-validation.png">查看四宫格实测消融图 <span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="https://doi.org/10.5281/zenodo.21441791">DCCRP 公开数据集（CC BY 4.0） <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+
+      <figure class="erosion-figure real-soilbox" style="margin-top:16px">
+        <img src="images/dccrp-rtk-validation.png" width="2376" height="1656" loading="lazy" decoding="async"
+             alt="DCCRP 户外真实边坡 65 个盲测 RTK 点几何算法递进消融、掠射视角离面视差机理、三维位移回归与昼夜光流误报抑制四宫格对比图。">
+        <figcaption>
+          <p>第三方真实户外边坡 RTK 验证与三项算法升级消融（<code>python bench/dccrp_rtk.py</code> 可复现）</p>
+          <a class="text-link" href="images/dccrp-rtk-validation.png">打开高清图 <span aria-hidden="true">↗</span></a>
         </figcaption>
       </figure>
 

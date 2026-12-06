@@ -213,7 +213,7 @@ def folder_job(root, layout_path, backend="colmap", user_cfg=None, kind="folder"
     return job
 
 
-def flow_job(video_path, layout_path, fps=10.0, mm_per_px=1.0, photometric="znorm", kind="flow"):
+def flow_job(video_path, layout_path, fps=10.0, mm_per_px=1.0, photometric="znorm", fb_max_px=1.5, kind="flow"):
     """Run fixed-camera 2D displacement inversion as a tracked job and emit flow.json + flow.png."""
     from . import flow
 
@@ -221,9 +221,9 @@ def flow_job(video_path, layout_path, fps=10.0, mm_per_px=1.0, photometric="znor
 
     def fn(say):
         os.makedirs(job["out_dir"], exist_ok=True)
-        say(f"inverting fixed-camera sequence: {video_path} (photometric={photometric})")
+        say(f"inverting fixed-camera sequence: {video_path} (photometric={photometric}, fb_max_px={fb_max_px})")
         res = flow.invert(video_path, layout_path, fps=fps, mm_per_px=mm_per_px,
-                          photometric=photometric, progress=False)
+                          photometric=photometric, fb_max_px=fb_max_px, progress=False)
         out_json = os.path.join(job["out_dir"], "flow.json")
         out_png = os.path.join(job["out_dir"], "flow.png")
         with open(out_json, "w", encoding="utf-8") as f:
@@ -234,9 +234,98 @@ def flow_job(video_path, layout_path, fps=10.0, mm_per_px=1.0, photometric="znor
             flow.save_report(res, out_png)
         u95s = [fr["u95"] for fr in res["frames"]]
         rates = [fr["rate"] for fr in res["frames"]]
-        say(f"done: {len(res['frames'])} frames, U95 peak {max(u95s, default=0.0):.2f} mm")
-        return {"meta": res["meta"], "warning": res["warning"],
+        valids = [fr.get("valid_ratio", 1.0) for fr in res["frames"]]
+        say(f"done: {len(res['frames'])} frames, U95 peak {max(u95s, default=0.0):.2f} mm, valid min {min(valids, default=1.0)*100:.1f}%")
+        return {"kind": "flow", "meta": res["meta"], "warning": res["warning"],
                 "u95_peak_mm": max(u95s, default=0.0), "rate_peak_mm_s": max(rates, default=0.0),
+                "valid_ratio_min": min(valids, default=1.0), "valid_ratio_mean": float(np.mean(valids)) if valids else 1.0,
                 "flow_json": "flow.json", "report_png": "flow.png" if res["frames"] else None}
+    start_job(job, fn)
+    return job
+
+
+def flow_demo_job(frames=60, fps=10.0, stress=True, photometric="znorm", fb_max_px=1.5):
+    """One-click synthetic ground-truth optical-flow benchmark for the web console."""
+    from bench import flow_demo as fd
+    from . import flow
+
+    job = new_job("flow_demo")
+
+    def fn(say):
+        os.makedirs(job["out_dir"], exist_ok=True)
+        tag = "降雨压力 (润湿变暗+反光+斜拍+遮挡)" if stress else "常规手持抖动"
+        say(f"rendering {frames} frames ({tag})")
+        tex = fd.make_texture()
+        gts = fd.gt_field(frames, fps)
+        Hs = fd.jitter(frames, fps)
+        seq = fd.render(tex, gts, Hs, fps, stress=stress)
+        say(f"inverting optical flow (photometric={photometric}, fb_max_px={fb_max_px})")
+        res = flow.invert(seq, {str(i): fd.MARKER_XY[i] for i in fd.MARKER_IDS},
+                          fps=fps, mm_per_px=1.0, photometric=photometric, fb_max_px=fb_max_px, progress=False)
+        x0, x1, y0, y1 = flow.board_bounds({int(i): v for i, v in fd.MARKER_XY.items()})
+        true_u95 = []
+        for gt in gts[:len(res["frames"])]:
+            mag = np.hypot(gt[..., 0], gt[..., 1])[int(y0):int(y1), int(x0):int(x1)]
+            m = int(0.04 * min(mag.shape))
+            true_u95.append(float(np.percentile(mag[m:-m, m:-m], 95)))
+        true_u95 = np.asarray(true_u95)
+        rec_u95 = np.array([fr["u95"] for fr in res["frames"]])
+        rmse = float(np.sqrt(np.mean((rec_u95 - true_u95) ** 2))) if len(rec_u95) else 0.0
+        out_png = os.path.join(job["out_dir"], "flow.png")
+        if res["frames"]:
+            flow.save_report(res, out_png, title=f"固定机位反演 ({tag} · {photometric})")
+        rates = [fr["rate"] for fr in res["frames"]]
+        valids = [fr.get("valid_ratio", 1.0) for fr in res["frames"]]
+        say(f"done: U95 RMSE={rmse:.2f} mm (peak {rec_u95.max():.2f} vs truth {true_u95.max():.2f} mm)")
+        return {
+            "kind": "flow",
+            "mode_label": tag,
+            "meta": res["meta"],
+            "warning": res["warning"],
+            "u95_rmse_mm": round(rmse, 3),
+            "u95_peak_mm": round(float(rec_u95.max()), 2) if len(rec_u95) else 0.0,
+            "true_u95_peak_mm": round(float(true_u95.max()), 2) if len(true_u95) else 0.0,
+            "rate_peak_mm_s": round(float(max(rates, default=0.0)), 2),
+            "valid_ratio_min": round(float(min(valids, default=1.0)), 4),
+            "report_png": "flow.png" if res["frames"] else None,
+        }
+    start_job(job, fn)
+    return job
+
+
+def dccrp_job(dccrp_root=None):
+    """Re-run real outdoor DCCRP RTK & day-to-night evaluation live from local extracted dataset."""
+    from pathlib import Path
+    from bench import dccrp_rtk
+
+    root_p = Path(dccrp_root or os.path.join(ROOT_DIR, "data", "dccrp", "extracted"))
+    job = new_job("dccrp")
+
+    def fn(say):
+        os.makedirs(job["out_dir"], exist_ok=True)
+        say(f"evaluating 04_Motion_Experiment (Epoch 1 -> 65 unseen RTK points) under {root_p}")
+        motion_res, raw_arr = dccrp_rtk.evaluate_motion(root_p / "04_Motion_Experiment")
+        light_dir = root_p / "01_Lighting_Conditions"
+        light_res = {}
+        if light_dir.is_dir():
+            say("evaluating 01_Lighting_Conditions (Noon -> Dusk -> Midnight optical flow)")
+            light_res = dccrp_rtk.evaluate_lighting(light_dir)
+            out_png = Path(job["out_dir"]) / "dccrp.png"
+            dccrp_rtk.plot_validation_figure(motion_res, raw_arr, light_res, out_png)
+        else:
+            out_png = None
+        out_json = os.path.join(job["out_dir"], "dccrp.json")
+        payload = {
+            "kind": "dccrp",
+            "dataset": "DCCRP (10.5281/zenodo.21441791, CC BY 4.0)",
+            "motion_experiment": motion_res,
+            "lighting_conditions": light_res,
+            "report_png": "dccrp.png" if out_png else None,
+        }
+        with open(out_json, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        ba = motion_res["epoch1_to_65_heldout"]["stereo_ba"]
+        say(f"done: Stereo SIFT+Phys BA 3D MAE={ba['pos3d']['mae_cm']:.2f} cm, Mag MAE={ba['mag_mae_cm']:.2f} cm (r={ba['mag_r']:.3f})")
+        return payload
     start_job(job, fn)
     return job

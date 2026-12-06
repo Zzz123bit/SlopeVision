@@ -5,7 +5,7 @@ import unittest
 import cv2
 import numpy as np
 
-from slopevision import change, config, flow, recon_colmap, register
+from slopevision import change, config, dem, flow, recon_colmap, register, stereo
 
 
 class UpgradeRegressionTest(unittest.TestCase):
@@ -89,6 +89,67 @@ class UpgradeRegressionTest(unittest.TestCase):
         n_wet = flow.normalize_photometric(wet, mode="znorm")[20:-20, 20:-20].astype(np.float32)
         corr = float(np.corrcoef(n_dry.ravel(), n_wet.ravel())[0, 1])
         self.assertGreater(corr, 0.98)
+
+    def test_fb_consistency_rejects_foreground_occlusion(self):
+        rng = np.random.default_rng(11)
+        ref = cv2.GaussianBlur(rng.uniform(40, 210, (180, 180)).astype(np.float32), (3, 3), 0).astype(np.uint8)
+        cur = ref.copy()
+        cv2.circle(cur, (90, 90), 22, 15, -1)  # sudden opaque occluder
+        dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+        _, valid = flow.calc_flow_fb(dis, ref, cur, fb_max_px=1.5, min_grad=5.0)
+        yy, xx = np.mgrid[0:180, 0:180]
+        inside = (xx - 90) ** 2 + (yy - 90) ** 2 <= 16 ** 2
+        outside = (xx - 90) ** 2 + (yy - 90) ** 2 >= 40 ** 2
+        self.assertLess(float(valid[inside].mean()), 0.25)
+        self.assertGreater(float(valid[outside].mean()), 0.85)
+
+    def test_monocular_terrain_projector_and_stereo_epipolar_ba(self):
+        rng = np.random.default_rng(21)
+        # 16 reference control points spanning a curved natural slope + 12 interior test points
+        gx, gy = np.meshgrid(np.linspace(-1.5, 1.5, 4), np.linspace(-2.4, 2.4, 4))
+        xs_ref, ys_ref = gx.ravel(), gy.ravel()
+        xs_te = rng.uniform(-1.2, 1.2, 12)
+        ys_te = rng.uniform(-2.0, 2.0, 12)
+        xs = np.concatenate([xs_ref, xs_te])
+        ys = np.concatenate([ys_ref, ys_te])
+        zs = 0.65 * ys + 0.25 * (1.0 - (xs / 1.5) ** 2 - 0.4 * (ys / 2.4) ** 2)
+        Xw = np.column_stack([xs, ys, zs])
+        K = np.array([[1800.0, 0.0, 1920.0], [0.0, 1800.0, 1080.0], [0.0, 0.0, 1.0]])
+
+        def look_at(C, target):
+            z = target - C
+            z /= np.linalg.norm(z)
+            x = np.cross(z, np.array([0.0, 0.0, 1.0]))
+            x /= np.linalg.norm(x)
+            y = np.cross(z, x)
+            R = np.vstack([x, y, z])
+            return K @ np.hstack([R, (-R @ C).reshape(3, 1)])
+
+        PL_gt = look_at(np.array([-0.28, -5.8, 1.2]), np.array([0.0, 0.0, 0.0]))
+        PR_gt = look_at(np.array([0.27, -5.8, 1.2]), np.array([0.0, 0.0, 0.0]))
+        uvL = stereo.project_points(PL_gt, Xw)
+        uvR = stereo.project_points(PR_gt, Xw)
+
+        c = Xw[:16].mean(axis=0)
+        n = np.linalg.svd(Xw[:16] - c, full_matrices=False)[2][2]
+        frame = dem.build_frame(c, n)
+        loc = dem.to_slope(Xw, frame)
+        H_flat, _ = cv2.findHomography(uvL[:16], loc[:16, :2], 0)
+        xy_flat = cv2.perspectiveTransform(uvL[16:].reshape(-1, 1, 2), H_flat).reshape(-1, 2)
+        err_flat = float(np.linalg.norm(xy_flat - loc[16:, :2], axis=1).mean())
+
+        proj_dem = stereo.MonocularTerrainProjector(Xw[:16], uvL[:16], frame=frame, smoothing=1e-4)
+        loc_dem = proj_dem.project_to_slope(uvL[16:])
+        err_dem = float(np.linalg.norm(loc_dem[:, :2] - loc[16:, :2], axis=1).mean())
+        self.assertLess(err_dem, err_flat * 0.35)
+
+        Xbg = np.column_stack([rng.uniform(-2.0, 2.0, 80), rng.uniform(-3.0, 3.0, 80), rng.uniform(-1.0, 1.5, 80)])
+        sL = stereo.project_points(PL_gt, Xbg)
+        sR = stereo.project_points(PR_gt, Xbg)
+        cal = stereo.calibrate_stereo_epipolar(Xw[:16], uvL[:16], uvR[:16], sift_left=sL, sift_right=sR)
+        Xrec, epi = stereo.triangulate_stereo(cal["PL"], cal["PR"], uvL[16:], uvR[16:])
+        self.assertLess(float(np.linalg.norm(Xrec - Xw[16:], axis=1).mean()), 0.005)
+        self.assertLess(float(epi.max()), 0.5)
 
 
 if __name__ == "__main__":
