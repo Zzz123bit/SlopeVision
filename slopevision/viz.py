@@ -343,8 +343,8 @@ td,th{{border:1px solid #bbb;padding:4px 10px;font-size:13px}}th{{background:#ee
 <p>Latest interval: <b>{html.escape(iv['from'])} → {html.escape(iv['to'])}</b>. Overall triage: <span class='{iv['risk']}'>&nbsp;{iv['risk']}&nbsp;</span> ({html.escape(why)}).</p>
 {('<div class=warn><b>Measurement reliability warnings</b><ul>' + ''.join('<li>' + html.escape(w) + '</li>' for w in iv['confidence']['warnings']) + '</ul></div>') if iv['confidence']['warnings'] else ''}
 <h2>Key quantities (vs baseline)</h2><table>
-<tr><th>Erosion volume</th><td>{iv['erosion_vol_L']:.2f} L</td><th>Deposition volume</th><td>{iv['deposition_vol_L']:.2f} L</td></tr>
-<tr><th>Mean / max incision</th><td>{iv['mean_depth_mm']:.1f} / {iv['max_depth_mm']:.1f} mm</td><th>Net soil loss</th><td>{iv['net_loss_L']:.2f} L</td></tr>
+<tr><th>Erosion volume</th><td>{iv['erosion_vol_L']:.2f} ± {iv.get('erosion_vol_unc_L', 0.0):.2f} L</td><th>Deposition volume</th><td>{iv['deposition_vol_L']:.2f} ± {iv.get('deposition_vol_unc_L', 0.0):.2f} L</td></tr>
+<tr><th>Mean / max incision</th><td>{iv['mean_depth_mm']:.1f} / {iv['max_depth_mm']:.1f} mm</td><th>Net soil loss</th><td>{iv['net_loss_L']:.2f} ± {iv.get('net_loss_unc_L', 0.0):.2f} L</td></tr>
 <tr><th>Eroded area</th><td>{iv['erosion_area_m2']:.3f} m²</td><th>Detection threshold</th><td>{iv['thr_mm']:.1f} mm (noise σ={iv['noise_mm']:.1f} mm)</td></tr>
 <tr><th>Comparable area</th><td>{iv['valid_area_m2']:.3f} m²</td><th>DEM overlap</th><td>{iv['common_coverage_pct']:.1f}% of the analysis grid</td></tr></table>
 <h2>All epochs</h2><table><tr><th>Epoch</th><th>Erosion L</th><th>Deposition L</th><th>Max depth mm</th><th>DEM overlap</th><th>Gullies</th><th>Collapses</th><th>Risk</th></tr>{rows}</table>

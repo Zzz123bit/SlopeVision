@@ -65,7 +65,7 @@
  <div class="rowline">
   <label class="fld">布局文件 <input id="layout" value="layout.json" style="width:340px" onchange="inspectPhotos()" title="layout.json"></label>
   <label class="fld">重建
-   <select id="backend"><option value="vggt">VGGT-1B (GPU, 每期 6 张)</option><option value="colmap">COLMAP+SGBM (CPU, 每期 10 张以上)</option></select>
+   <select id="backend"><option value="colmap">COLMAP+SGBM (CPU, 推荐量测)</option><option value="vggt">VGGT-1B (GPU, 快速普查, 默认 12 张)</option></select>
   </label>
   <button id="bReal" onclick="runReal()">▶ 处理实拍照片</button>
  </div>
@@ -239,7 +239,9 @@ function show(){
   const W=iv.confidence.warnings;$('warn').style.display=W.length?'block':'none';
   $('warn').innerHTML=W.length?'<b>⚠ 可信度警告</b><ul>'+W.map(w=>`<li>${esc(w)}</li>`).join('')+'</ul>':'';
   const k=(a,b)=>`<div>${a}<b>${b}</b></div>`;
-  $('kpi').innerHTML=k('冲刷体积',iv.erosion_vol_L.toFixed(2)+' L')+k('堆积体积',iv.deposition_vol_L.toFixed(2)+' L')+
+  const unc=v=>v!=null?` ± ${v.toFixed(2)}`:'';
+  $('kpi').innerHTML=k('冲刷体积',iv.erosion_vol_L.toFixed(2)+unc(iv.erosion_vol_unc_L)+' L')+
+   k('堆积体积',iv.deposition_vol_L.toFixed(2)+unc(iv.deposition_vol_unc_L)+' L')+
    k('最大冲刷深度',iv.max_depth_mm.toFixed(1)+' mm')+k('冲刷面积',iv.erosion_area_m2.toFixed(3)+' m²')+
    k('冲沟数',iv.n_gullies)+k('局部坍塌',iv.n_collapses)+k('检测阈值',iv.thr_mm.toFixed(1)+' mm');
   $('f_feat').innerHTML=imgs(RES.figures.features);$('f_chg').innerHTML=imgs(RES.figures.change)+imgs(RES.figures.rate);

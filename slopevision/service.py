@@ -132,8 +132,8 @@ EXAMPLES = [
      "root": EX_PHOTOS, "backend": "vggt", "kw": {"conf_pct": 0},
      "truth_note": "真值：整块土面冲刷 0.148 L，坍塌最深 20 mm"},
     {"id": "photos_colmap", "kind": "photos", "title": "照片输入：COLMAP + SGBM 重建",
-     "desc": "同一组渲染照片，改用传统摄影测量：COLMAP 求相机位姿，SGBM 做稠密匹配。",
-     "shows": "深度更准，但只有部分土面有数据（6 张照片偏少）", "eta": "约 1 分钟，仅用 CPU",
+     "desc": "同一组渲染照片，改用传统摄影测量：COLMAP 求相机位姿，改进型宽画幅立体校正 + SGBM 做稠密匹配。",
+     "shows": "纯 CPU 全坡面覆盖，毫米级深度精度与完整冲沟/坍塌识别", "eta": "约 15 秒，仅用 CPU",
      "root": EX_PHOTOS, "backend": "colmap", "kw": {},
      "truth_note": "真值：整块土面冲刷 0.148 L，坍塌最深 20 mm"},
 ]
@@ -198,7 +198,7 @@ def run_example(eid):
     return job
 
 
-def folder_job(root, layout_path, backend="vggt", user_cfg=None, kind="folder", **kw):
+def folder_job(root, layout_path, backend="colmap", user_cfg=None, kind="folder", **kw):
     job = new_job(kind)
 
     def fn(say):
@@ -209,5 +209,34 @@ def folder_job(root, layout_path, backend="vggt", user_cfg=None, kind="folder", 
             kw["log"] = say
         eps = epochs_from_source(root, backend, cfg.get("segmentation_model"), **kw)
         return pipeline.run(eps, cfg, job["out_dir"], say)
+    start_job(job, fn)
+    return job
+
+
+def flow_job(video_path, layout_path, fps=10.0, mm_per_px=1.0, photometric="znorm", kind="flow"):
+    """Run fixed-camera 2D displacement inversion as a tracked job and emit flow.json + flow.png."""
+    from . import flow
+
+    job = new_job(kind)
+
+    def fn(say):
+        os.makedirs(job["out_dir"], exist_ok=True)
+        say(f"inverting fixed-camera sequence: {video_path} (photometric={photometric})")
+        res = flow.invert(video_path, layout_path, fps=fps, mm_per_px=mm_per_px,
+                          photometric=photometric, progress=False)
+        out_json = os.path.join(job["out_dir"], "flow.json")
+        out_png = os.path.join(job["out_dir"], "flow.png")
+        with open(out_json, "w", encoding="utf-8") as f:
+            json.dump({"meta": res["meta"], "warning": res["warning"],
+                       "frames": [{k: v for k, v in fr.items() if k != "U"} for fr in res["frames"]]},
+                      f, ensure_ascii=False)
+        if res["frames"]:
+            flow.save_report(res, out_png)
+        u95s = [fr["u95"] for fr in res["frames"]]
+        rates = [fr["rate"] for fr in res["frames"]]
+        say(f"done: {len(res['frames'])} frames, U95 peak {max(u95s, default=0.0):.2f} mm")
+        return {"meta": res["meta"], "warning": res["warning"],
+                "u95_peak_mm": max(u95s, default=0.0), "rate_peak_mm_s": max(rates, default=0.0),
+                "flow_json": "flow.json", "report_png": "flow.png" if res["frames"] else None}
     start_job(job, fn)
     return job

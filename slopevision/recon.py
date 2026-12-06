@@ -110,7 +110,7 @@ def _pointmap_labels(segmenter, rgb, keep):
             "visual_views": np.repeat(np.arange(len(rgb), dtype=np.int32), keep.sum(axis=(1, 2)))}
 
 
-def reconstruct_vggt(folder, max_images=6, conf_pct=40, dict_name="DICT_4X4_50", device=None, max_width=518,
+def reconstruct_vggt(folder, max_images=12, conf_pct=0, dict_name="DICT_4X4_50", device=None, max_width=518,
                      segmenter=None):
     import torch
     try:
@@ -179,7 +179,7 @@ def omega_checkpoint(name="vggt_omega_1b_512.pt"):
     return hf_hub_download("facebook/VGGT-Omega", name)
 
 
-def reconstruct_omega(folder, max_images=10, conf_pct=40, dict_name="DICT_4X4_50", device="cuda", resolution=512,
+def reconstruct_omega(folder, max_images=12, conf_pct=0, dict_name="DICT_4X4_50", device="cuda", resolution=512,
                       segmenter=None):
     """VGGT-Omega (facebookresearch/vggt-omega). Checked by reading the source (vggt_omega/utils/pose_enc.py,
     models/vggt_omega.py, models/heads/dense_head.py), NOT yet run on the real weights:

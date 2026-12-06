@@ -12,32 +12,53 @@ def robust_noise(diff):
     return float(1.4826 * np.median(np.abs(v - np.median(v))))
 
 
-def compare(dem0, dem1, cfg, *, remove_global_offset=True):
+def compare(dem0, dem1, cfg, *, remove_global_offset=True, stable_mask=None):
     cell = cfg["cell"]
     diff = dem1 - dem0                       # negative = surface lowered (erosion)
-    if remove_global_offset and np.any(np.isfinite(diff)):
-        diff = diff - np.nanmedian(diff)     # remove residual global offset
-    sigma = robust_noise(diff)
+    valid = np.isfinite(diff)
+    offset_m, offset_src = 0.0, "none"
+    st = None
+    if stable_mask is not None:
+        st = np.asarray(stable_mask, dtype=bool) & valid
+    if remove_global_offset and valid.any():
+        if st is not None and st.sum() >= 50:
+            # Prefer stable-zone median so widespread sheet erosion is never subtracted away as global offset
+            offset_m = float(np.median(diff[st]))
+            offset_src = "stable_zone"
+        else:
+            offset_m = float(np.nanmedian(diff))
+            offset_src = "global_median"
+        diff = diff - offset_m
+    sigma = robust_noise(diff[st]) if (st is not None and st.sum() >= 50) else robust_noise(diff)
     thr = max(cfg["k_sigma"] * sigma, cfg["min_thr"])
-    valid = ~np.isnan(diff)
     d = np.where(valid, diff, 0.0)
     min_px = max(int(cfg["min_region_area"] / cell ** 2), 3)
     ero = remove_small_objects(binary_opening(d < -thr, disk(1)) & valid, min_px)
     dep = remove_small_objects(binary_opening(d > thr, disk(1)) & valid, min_px)
     a = cell ** 2
+    # Spatially correlated DoD volume uncertainty (1-sigma, Litres): DEM smoothing correlates ~2.5-cell radius patches
+    corr_cells = np.pi * 2.5 ** 2
+    n_ero, n_dep = int(ero.sum()), int(dep.sum())
+    ero_unc_L = float(sigma * a * 1000.0 * np.sqrt(n_ero * corr_cells)) if n_ero else 0.0
+    dep_unc_L = float(sigma * a * 1000.0 * np.sqrt(n_dep * corr_cells)) if n_dep else 0.0
+    net_unc_L = float(np.hypot(ero_unc_L, dep_unc_L))
     out = {
         "diff": diff, "valid": valid, "ero": ero, "dep": dep,
         "common_coverage_pct": float(100 * valid.mean()) if valid.size else 0.0,
         "noise_mm": sigma * 1000, "thr_mm": thr * 1000,
+        "offset_mm": offset_m * 1000, "offset_source": offset_src,
         "erosion_vol_L": float(-d[ero].sum() * a * 1000),
+        "erosion_vol_unc_L": ero_unc_L,
         "deposition_vol_L": float(d[dep].sum() * a * 1000),
-        "erosion_area_m2": float(ero.sum() * a),
-        "deposition_area_m2": float(dep.sum() * a),
+        "deposition_vol_unc_L": dep_unc_L,
+        "erosion_area_m2": float(n_ero * a),
+        "deposition_area_m2": float(n_dep * a),
         "max_depth_mm": float(-d[ero].min() * 1000) if ero.any() else 0.0,
         "mean_depth_mm": float(-d[ero].mean() * 1000) if ero.any() else 0.0,
         "valid_area_m2": float(valid.sum() * a),
     }
     out["net_loss_L"] = out["erosion_vol_L"] - out["deposition_vol_L"]
+    out["net_loss_unc_L"] = net_unc_L
     # deformation rate field (smoothed), per interval, caller divides by dt
     out["defo_mm"] = ndi.gaussian_filter(np.where(valid, diff, 0.0), 2) * 1000
     out["gullies"], out["collapses"], out["gully_mask"], out["collapse_mask"] = detect_features(d, ero, cfg, thr, valid)

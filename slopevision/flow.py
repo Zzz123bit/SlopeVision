@@ -31,20 +31,39 @@ WARNING = {"rate_mm_s": 0.85, "hold_s": 2.0}      # same rule as the synthetic b
 
 
 # --------------------------------------------------------------------------------------------- markers
-def detect_markers(img, dict_name="DICT_4X4_50"):
+def _aruco_detector(dict_name="DICT_4X4_50", subpix=True):
+    d = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, dict_name))
+    prm = cv2.aruco.DetectorParameters()
+    if subpix:
+        prm.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
+    return cv2.aruco.ArucoDetector(d, prm)
+
+
+def detect_markers(img, dict_name="DICT_4X4_50", detector=None):
     """Return {id: corners(4,2)} for the ArUco markers visible in a BGR or grey image."""
     if img.ndim == 3:
         img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    d = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, dict_name))
-    det = cv2.aruco.ArucoDetector(d, cv2.aruco.DetectorParameters())
+    det = detector if detector is not None else _aruco_detector(dict_name)
     corners, ids, _ = det.detectMarkers(img)
     if ids is None:
         return {}
     return {int(i): c.reshape(4, 2) for i, c in zip(ids.ravel(), corners)}
 
 
-def marker_centres(corners):
-    return {i: c.reshape(4, 2).mean(0) for i, c in corners.items()}
+def marker_centres(corners, perspective=False):
+    """Return {id: (2,) centre}. Defaults to corner mean (lowest variance under border noise);
+    set perspective=True to use exact diagonal intersection under severe foreshortening."""
+    out = {}
+    for i, c in corners.items():
+        pts = c.reshape(4, 2).astype(np.float64)
+        if perspective:
+            A = np.stack([pts[2] - pts[0], pts[1] - pts[3]], 1)
+            if abs(np.linalg.det(A)) > 1e-9:
+                t = np.linalg.solve(A, pts[1] - pts[0])[0]
+                out[i] = pts[0] + t * (pts[2] - pts[0])
+                continue
+        out[i] = pts.mean(0)
+    return out
 
 
 def load_layout(path):
@@ -66,20 +85,37 @@ def normalise_markers(markers):
     return "DICT_4X4_50", out
 
 
-def board_homography(corners, markers_mm, dict_name="DICT_4X4_50"):
-    """Homography board-millimetres -> image pixels from the marker centres in view."""
+def board_homography(corners, markers_mm, dict_name="DICT_4X4_50", ransac_px=3.0, max_rms_px=6.0):
+    """Homography board-millimetres -> image pixels from the marker centres in view.
+
+    Uses RANSAC when >=5 markers are visible (rejects glare/occluded outlier markers) and refits on inliers.
+    """
     det = marker_centres(corners)
     common = [i for i in det if i in markers_mm]
     if len(common) < 4:
         return None, float("nan"), len(common)
     src = np.array([markers_mm[i] for i in common], np.float32)
     dst = np.array([det[i] for i in common], np.float32)
-    H, _ = cv2.findHomography(src, dst, 0)                      # exact with 4 points, least squares beyond
+    if len(common) >= 5:
+        H, mask = cv2.findHomography(src, dst, cv2.RANSAC, ransac_px)
+        if H is None or mask is None or int(mask.sum()) < 4:
+            return None, float("nan"), len(common)
+        inl = mask.ravel().astype(bool)
+        if inl.sum() >= 4:
+            H_ref, _ = cv2.findHomography(src[inl], dst[inl], 0)
+            if H_ref is not None:
+                H = H_ref
+        src_eval, dst_eval, n_used = src[inl], dst[inl], int(inl.sum())
+    else:
+        H, _ = cv2.findHomography(src, dst, 0)                  # exact with 4 points
+        src_eval, dst_eval, n_used = src, dst, len(common)
     if H is None:
         return None, float("nan"), len(common)
-    proj = cv2.perspectiveTransform(src.reshape(-1, 1, 2), H).reshape(-1, 2)
-    rms = float(np.sqrt(((proj - dst) ** 2).sum(1).mean()))
-    return H, rms, len(common)
+    proj = cv2.perspectiveTransform(src_eval.reshape(-1, 1, 2), H).reshape(-1, 2)
+    rms = float(np.sqrt(((proj - dst_eval) ** 2).sum(1).mean()))
+    if max_rms_px is not None and rms > max_rms_px:
+        return None, rms, n_used
+    return H, rms, n_used
 
 
 def board_bounds(markers_mm):
@@ -144,12 +180,29 @@ def _smooth(x, win=5):
     return np.convolve(np.pad(x, pad, mode="edge"), k, mode="valid")
 
 
+def normalize_photometric(gray, mode="znorm", sigma=15.0, eps=8.0):
+    """Illumination-invariant preprocessing for optical flow on wet/raining soil surfaces.
+
+    `znorm` (default): 5x5 median suppresses sharp water specular glints, followed by local Gaussian Z-score
+    normalisation so multiplicative albedo darkening (soil wetting) and smooth shadow/exposure drift cancel out.
+    `raw`: legacy 5x5 Gaussian blur (sensitive to brightness shifts, kept for ablation comparison).
+    """
+    if mode == "raw":
+        return cv2.GaussianBlur(gray, (5, 5), 0)
+    g = cv2.medianBlur(gray, 5).astype(np.float32)
+    mu = cv2.GaussianBlur(g, (0, 0), sigma)
+    sq = cv2.GaussianBlur(g * g, (0, 0), sigma)
+    sd = np.sqrt(np.maximum(sq - mu * mu, 0.0) + eps * eps)
+    return np.clip(128.0 + 42.0 * (g - mu) / sd, 0.0, 255.0).astype(np.uint8)
+
+
 def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=None,
-           warning=None, progress=True, out_fields=64):
+           warning=None, progress=True, out_fields=64, photometric="znorm"):
     """Invert displacement from a fixed-camera sequence.
 
     frames : list of BGR arrays (or a video path / directory of images)
     markers: {id: [x, y]} in mm (or metres, auto-detected) or a layout JSON path
+    photometric: 'znorm' (illumination/wetting invariant, default) | 'raw' (legacy Gaussian blur)
     Returns dict with per-frame {t, u95, mean, peak, rate, field (out_fields^2, mm), markers} and the
     warning state. The displacement field is measured against the first frame, in millimetres.
     """
@@ -165,27 +218,32 @@ def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=No
     ref_ortho, shape = None, None
     roi = None
     out = {"frames": [], "meta": {"fps": fps, "mm_per_px": mm_per_px, "n_frames": len(frames),
+                                  "photometric": photometric,
                                   "markers": {str(k): list(v) for k, v in markers_mm.items()},
                                   "warning": warning}, "warning": None}
     dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
     dis.setUseSpatialPropagation(True)
+    detector = _aruco_detector(dict_name)
     H_last = None
+    n_reused = 0
     for k, img in enumerate(frames):
-        corners = detect_markers(img, dict_name)
+        corners = detect_markers(img, dict_name, detector=detector)
         H, rms, n_used = board_homography(corners, markers_mm, dict_name)
+        reused = H is None
         if H is None:
             H = H_last                                  # keep the last good pose rather than dropping the frame
         else:
             H_last = H
         if H is None:
             continue
+        if reused:
+            n_reused += 1
         ortho, shape = metric_warp(img, H, bounds, mm_per_px, margin_mm)
         gray = cv2.cvtColor(ortho, cv2.COLOR_BGR2GRAY)
+        cur = normalize_photometric(gray, mode=photometric)
         if ref_ortho is None:
-            ref_ortho = gray
+            ref_ortho = cur
             roi = _roi_mask(gray.shape, max(2, int(0.04 * min(gray.shape))))
-            ref_ortho = cv2.GaussianBlur(ref_ortho, (5, 5), 0)
-        cur = cv2.GaussianBlur(gray, (5, 5), 0)
         flow = dis.calc(ref_ortho, cur, None)           # px, reference -> current
         U = flow * mm_per_px                            # mm
         mag = np.hypot(U[..., 0], U[..., 1])
@@ -198,6 +256,7 @@ def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=No
             "mean": float(vals.mean()),
             "peak": float(vals.max()),
             "markers": int(n_used),
+            "pose_reused": bool(reused),
             "rms_px": None if np.isnan(rms) else float(rms),
             "field": np.round(field, 2).tolist(),
             "U": np.stack([U[::step, ::step][:out_fields, :out_fields, 0],
@@ -225,6 +284,7 @@ def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=No
             held = 0.0
     out["warning"] = {"rule": warning, "time": trig}
     out["meta"]["duration"] = float(t[-1]) if len(t) else 0.0
+    out["meta"]["pose_reused_frames"] = int(n_reused)
     return out
 
 
@@ -297,11 +357,13 @@ def main(argv=None):
     ap.add_argument("--layout", required=True, help="marker layout JSON ({units, markers:{id:[x,y]}})")
     ap.add_argument("--fps", type=float, default=10.0)
     ap.add_argument("--mm-per-px", type=float, default=1.0)
+    ap.add_argument("--photometric", default="znorm", choices=["znorm", "raw"],
+                    help="znorm: illumination/wetting invariant (default); raw: Gaussian blur only")
     ap.add_argument("--out", default=None, help="result JSON path")
     ap.add_argument("--report", default=None, help="report PNG path")
     args = ap.parse_args(argv)
 
-    res = invert(args.video, args.layout, fps=args.fps, mm_per_px=args.mm_per_px)
+    res = invert(args.video, args.layout, fps=args.fps, mm_per_px=args.mm_per_px, photometric=args.photometric)
     out = args.out or os.path.splitext(args.video.rstrip("\\/"))[0] + "_flow.json"
     with open(out, "w", encoding="utf-8") as f:
         json.dump({"meta": res["meta"], "warning": res["warning"],

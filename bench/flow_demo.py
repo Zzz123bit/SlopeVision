@@ -114,22 +114,61 @@ def jitter(n_frames, fps, seed=5):
     return Hs
 
 
-def render(texture, gts, Hs, fps):
+def render(texture, gts, Hs, fps, stress=False, seed=9):
     frames = []
-    layer, mask = make_marker_layer()
+    rng = np.random.default_rng(seed)
     n = texture.shape[1]
+    if stress:
+        # Printed ArUco markers sit on a white quiet zone so oblique perspective detection remains reliable
+        layer = np.zeros((n, n, 3), np.uint8)
+        mask = np.zeros((n, n), np.uint8)
+        d = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+        msize = int(MARKER_MM * PX_PER_MM)
+        pad = 12
+        for i in MARKER_IDS:
+            img = np.dstack([cv2.aruco.generateImageMarker(d, i, msize)] * 3)
+            cx, cy = MARKER_XY[i]
+            x0, y0 = int(cx - msize / 2), int(cy - msize / 2)
+            layer[y0 - pad:y0 + msize + pad, x0 - pad:x0 + msize + pad] = 245
+            layer[y0:y0 + msize, x0:x0 + msize] = img
+            mask[y0 - pad:y0 + msize + pad, x0 - pad:x0 + msize + pad] = 255
+        src_q = np.float32([[0, 0], [n, 0], [n, n], [0, n]])
+        dst_q = np.float32([[110, 80], [n - 110, 65], [n - 30, n - 45], [35, n - 55]])
+        H_oblique = cv2.getPerspectiveTransform(src_q, dst_q)
+    else:
+        layer, mask = make_marker_layer()
+        H_oblique = np.eye(3, dtype=np.float64)
     yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
     for k, (gt, Hc) in enumerate(zip(gts, Hs)):
         # soil displaced by gt -> sample the texture at (x - u)
         map_x = xx - gt[..., 0] * PX_PER_MM
         map_y = yy - gt[..., 1] * PX_PER_MM
         fr = cv2.remap(texture, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-        fr = cv2.warpPerspective(fr, Hc, (n, n), flags=cv2.INTER_LINEAR)
-        ml = cv2.warpPerspective(layer, Hc, (n, n), flags=cv2.INTER_LINEAR)
-        mm = cv2.warpPerspective(mask, Hc, (n, n), flags=cv2.INTER_NEAREST)
+        if stress:
+            s = k / max(len(gts) - 1, 1)
+            fr = fr.astype(np.float32)
+            # Progressive wetting darkening front + exposure flicker + scour darkening + water specular glints
+            front = 1.0 / (1.0 + np.exp(-(yy - (100 + 800 * s)) / 70.0))
+            wet_gain = 1.0 - 0.42 * (1.0 - front) - 0.12 * s
+            flicker = 1.0 + 0.08 * np.sin(2 * np.pi * s * 3.7)
+            scour_dark = np.clip(1.0 - 0.01 * np.hypot(gt[..., 0], gt[..., 1]), 0.72, 1.0)
+            fr = fr * (wet_gain * flicker * scour_dark)[..., None]
+            if k > 5:
+                for _ in range(14):
+                    gx, gy = int(rng.integers(140, n - 140)), int(rng.integers(140, n - 140))
+                    cv2.ellipse(fr, (gx, gy), (int(rng.integers(3, 9)), int(rng.integers(2, 4))),
+                                float(rng.uniform(0, 180)), 0, 360, (245, 245, 250), -1)
+            fr = np.clip(fr, 0, 255).astype(np.uint8)
+        H_tot = Hc @ H_oblique
+        fr = cv2.warpPerspective(fr, H_tot, (n, n), flags=cv2.INTER_LINEAR)
+        ml = cv2.warpPerspective(layer, H_tot, (n, n), flags=cv2.INTER_LINEAR)
+        mm = cv2.warpPerspective(mask, H_tot, (n, n), flags=cv2.INTER_NEAREST)
         fr[mm > 0] = ml[mm > 0]
+        if stress and 40 <= k <= 46:
+            p0 = cv2.perspectiveTransform(np.array([[[80.0, 80.0]]], np.float32), H_tot)[0, 0]
+            cv2.circle(fr, (int(p0[0]), int(p0[1])), 55, (70, 70, 70), -1)
         fr = cv2.GaussianBlur(fr, (3, 3), 0)
-        noise = np.random.default_rng(k).normal(0, 3.0, fr.shape)
+        noise = np.random.default_rng(k).normal(0, 3.5 if stress else 3.0, fr.shape)
         fr = np.clip(fr + noise, 0, 255).astype(np.uint8)
         frames.append(fr)
     return frames
@@ -140,23 +179,28 @@ def main():
     ap.add_argument("--frames", type=int, default=150)
     ap.add_argument("--fps", type=float, default=10.0)
     ap.add_argument("--out", default=os.path.join(ROOT, "output", "flow"))
+    ap.add_argument("--stress", action="store_true",
+                    help="rainfall stress benchmark: wetting darkening, glints, oblique tilt and marker occlusion")
+    ap.add_argument("--photometric", default="znorm", choices=["znorm", "raw"],
+                    help="photometric mode passed to slopevision.flow.invert")
     ap.add_argument("--emit-board", action="store_true",
                     help="also write web/live_flow.json for the /live board (fields base64-encoded)")
     args = ap.parse_args()
 
     out_dir = args.out
     os.makedirs(os.path.join(out_dir, "frames"), exist_ok=True)
-    print(f"[1/4] rendering {args.frames} frames ({SIDE_MM:.0f} mm board, {PX_PER_MM} px/mm)")
+    mode_tag = "rainfall stress" if args.stress else "clean jitter"
+    print(f"[1/4] rendering {args.frames} frames ({SIDE_MM:.0f} mm board, {PX_PER_MM} px/mm, {mode_tag})")
     tex = make_texture()
     gts = gt_field(args.frames, args.fps)
     Hs = jitter(args.frames, args.fps)
-    frames = render(tex, gts, Hs, args.fps)
+    frames = render(tex, gts, Hs, args.fps, stress=args.stress)
     for k in (0, args.frames // 2, args.frames - 1):
         cv2.imwrite(os.path.join(out_dir, "frames", f"frame_{k:03d}.png"), frames[k])
 
-    print("[2/4] inverting displacement (ArUco homography + DIS optical flow)")
+    print(f"[2/4] inverting displacement (ArUco homography + DIS optical flow, photometric={args.photometric})")
     res = flow.invert(frames, {str(i): MARKER_XY[i] for i in MARKER_IDS},
-                      fps=args.fps, mm_per_px=1.0, progress=True)
+                      fps=args.fps, mm_per_px=1.0, photometric=args.photometric, progress=True)
 
     print("[3/4] scoring against ground truth")
     # score against the *same* region the inverse sees: the orthophoto covers the marker bbox (80..820 mm)
@@ -239,7 +283,9 @@ def main():
             ax4.annotate(f"{lb} {tt:.1f} s", (tt, res["warning"]["rule"]["rate_mm_s"]), fontsize=8,
                          color=cc, xytext=(6, dy), textcoords="offset points")
     ax4.set_title("速率 (mm/s) 与预警阈值", fontsize=10); ax4.grid(alpha=.25); ax4.legend(fontsize=9)
-    fig.suptitle("固定机位 2D 位移反演 · 合成基准（相机抖动 + 已知形变场）", fontsize=12, color="#142f40")
+    title_mode = (f"降雨压力基准（润湿变暗 + 反光 + 斜拍 + 遮挡，{args.photometric}）"
+                  if args.stress else f"合成基准（相机抖动 + 已知形变场，{args.photometric}）")
+    fig.suptitle(f"固定机位 2D 位移反演 · {title_mode}", fontsize=12, color="#142f40")
     fig.tight_layout()
     png = os.path.join(out_dir, "flow-bench.png")
     fig.savefig(png, dpi=135); plt.close(fig)

@@ -20,15 +20,15 @@ DEFAULT_CONFIG = {
     "gully_min_aspect": 3.0,      # length / mean width
     "collapse_k": 4.0,            # compact region deeper than collapse_k * detection threshold = local collapse
     "collapse_min_depth": 0.008,  # ... and never shallower than this (m)
-    "collapse_edge_margin": 0.0,  # skip collapses closer than this to an invalid cell (m). >0 kills frame-edge false hits
-    "collapse_min_contrast": 0.0, # require a collapse to be this much deeper than its surrounding ring (m)
-    "collapse_ring_k": 0.0,       # ... and deeper than this many robust sigmas of that ring
+    "collapse_edge_margin": 0.02, # skip collapses closer than this to an invalid cell / ROI rim (m)
+    "collapse_min_contrast": 0.006, # require a collapse to be this much deeper than its surrounding ring (m)
+    "collapse_ring_k": 3.0,       # ... and deeper than this many robust sigmas of that ring
     "collapse_ring_width": 0.03,  # ring width around a candidate collapse (m)
     "roi_from_markers": True,     # ROI = area enclosed by the markers (else: auto from the baseline cloud)
     "zones": [],                  # [{"name":..., "box":[fx0,fx1,fy0,fy1], "control":bool}] fractions of ROI
     "trust_rmse_ratio": 1.0,      # warn when marker-alignment RMSE > ratio * detection threshold
     "icp_refine": True,           # trimmed-ICP polish to the baseline after marker alignment
-    "register_mode": "nonrigid",  # off | stable (plane fit on stable zone) | nonrigid (polynomial drift surface)
+    "register_mode": "stable",    # off | stable (plane fit on stable zone, safe default) | nonrigid (polynomial drift)
     "drift_degree": 3,            # polynomial degree for nonrigid mode
     "stable_boxes": None,         # optional operator-chosen stable zones [[fx0,fx1,fy0,fy1],...] (fractions of ROI)
     "external_mask": None,        # optional PNG class mask on the DEM grid (e.g. from SAM) replacing geometric classes

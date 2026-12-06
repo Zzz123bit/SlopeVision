@@ -39,7 +39,7 @@ def stable_mask(diff, cfg, roi, iters=3):
 
 def refine(dem0, dem1, cfg, roi):
     """Returns (dem1_corrected, info). Never raises: if the stable zone is too small the DEM is returned unchanged."""
-    mode = cfg.get("register_mode", "nonrigid")
+    mode = cfg.get("register_mode", "stable")
     diff = dem1 - dem0
     info = {"mode": mode}
     ok0 = ~np.isnan(diff)
@@ -58,6 +58,16 @@ def refine(dem0, dem1, cfg, roi):
     x = (gx / nx - 0.5) * 2
     y = (gy / ny - 0.5) * 2
     deg = 1 if mode == "stable" else int(cfg.get("drift_degree", 3))
+    if deg > 1:
+        # Guard against high-order polynomial extrapolation when stable cells do not span all four quadrants
+        q_counts = [
+            int((st & (x < 0) & (y < 0)).sum()), int((st & (x >= 0) & (y < 0)).sum()),
+            int((st & (x < 0) & (y >= 0)).sum()), int((st & (x >= 0) & (y >= 0)).sum()),
+        ]
+        min_q = max(20, int(0.02 * st.sum()))
+        if frac < 0.45 or min(q_counts) < min_q:
+            deg = 1
+            info["degree_clamped"] = "fallback to plane (unbalanced stable zone)"
     idx = np.flatnonzero(st.ravel())
     if len(idx) > 20000:
         idx = np.random.default_rng(0).choice(idx, 20000, replace=False)

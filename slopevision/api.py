@@ -13,10 +13,19 @@ WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 class FolderReq(BaseModel):
     root: str                       # folder containing one sub-folder of photos per epoch (e.g. T0_0h, T1_0.5h)
     layout: str                     # marker layout json (see make_markers.py)
-    backend: str = "vggt"           # vggt | colmap (COLMAP poses + SGBM, CPU) | omega (needs gated weights) | npz
-    max_images: int = 6
+    backend: str = "colmap"         # colmap (COLMAP poses + SGBM, CPU) | vggt | omega (needs gated weights) | npz
+    max_images: int = 12
+    conf_pct: float = 0.0
     cell: Optional[float] = None
     segmentation_model: Optional[str] = None   # optional local SlopeWatch ONNX path
+
+
+class FlowReq(BaseModel):
+    video: str                      # video file path or directory of sequential frames
+    layout: str                     # marker layout json ({units, markers:{id:[x,y]}})
+    fps: float = 10.0
+    mm_per_px: float = 1.0
+    photometric: str = "znorm"      # znorm (illumination/wetting invariant) | raw
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -204,7 +213,20 @@ def run_folder(req: FolderReq):
     cfg = {"cell": req.cell} if req.cell else {}
     if req.segmentation_model is not None:
         cfg["segmentation_model"] = req.segmentation_model
-    return _brief(service.folder_job(req.root, req.layout, req.backend, cfg, **({"max_images": req.max_images} if req.backend == "vggt" else {})))
+    kw = {"max_images": req.max_images, "conf_pct": req.conf_pct} if req.backend in ("vggt", "omega") else {}
+    return _brief(service.folder_job(req.root, req.layout, req.backend, cfg, **kw))
+
+
+@app.post("/api/jobs/flow")
+def run_flow(req: FlowReq):
+    if not (os.path.isfile(req.video) or os.path.isdir(req.video)):
+        raise HTTPException(400, f"video or image folder not found: {req.video}")
+    if not os.path.isfile(req.layout):
+        raise HTTPException(400, f"layout not found: {req.layout}")
+    if req.photometric not in ("znorm", "raw"):
+        raise HTTPException(400, f"unknown photometric mode: {req.photometric}")
+    return _brief(service.flow_job(req.video, req.layout, fps=req.fps, mm_per_px=req.mm_per_px,
+                                   photometric=req.photometric))
 
 
 @app.get("/api/examples")

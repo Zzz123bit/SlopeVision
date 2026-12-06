@@ -74,14 +74,16 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
                                   "dem_coverage_pct": float(100 * (~np.isnan(dems[i])).mean())})
     for i in range(1, len(prep)):
         say(f"change detection {prep[0]['name']} -> {prep[i]['name']}")
-        c = change.compare(dems[0], dems[i], cfg)
+        reg_i = regs[i] or {}
+        st_mask = reg_i.get("stable_mask") if not reg_i.get("skipped") else None
+        c = change.compare(dems[0], dems[i], cfg, stable_mask=st_mask)
         c["zones"] = change.zone_stats(c, cfg, roi)
         c["labels"] = semantic.build_labels(c, cfg)
         c["fusion"] = semantic.fuse(c, c["labels"], cfg)
         if visual_grids[i] is not None:
             c["visual_labels"] = np.where(c["valid"], visual_grids[i], np.uint8(visual_semantic.UNKNOWN))
             c["visual_segmentation"] = visual_semantic.summarize(c, c["visual_labels"], cfg["cell"])
-        c["stable_mask"] = regs[i].get("stable_mask") if regs[i] else None
+        c["stable_mask"] = reg_i.get("stable_mask")
         dt = (prep[i]["time_h"] - prep[0]["time_h"]) if prep[i]["time_h"] is not None and prep[0]["time_h"] is not None else None
         c["risk"], c["risk_reasons"] = change.risk_level(c, dt)
         c["confidence"] = change.assess_confidence(c, prep[0]["align"], prep[i]["align"], regs[i], cfg)
@@ -93,7 +95,9 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
     # consecutive-interval deformation rates
     rates = []
     for i in range(1, len(prep)):
-        c = change.compare(dems[i - 1], dems[i], cfg)
+        reg_i = regs[i] or {}
+        st_mask = reg_i.get("stable_mask") if not reg_i.get("skipped") else None
+        c = change.compare(dems[i - 1], dems[i], cfg, stable_mask=st_mask if i == 1 else None)
         dt = None
         if prep[i]["time_h"] is not None and prep[i - 1]["time_h"] is not None:
             dt = prep[i]["time_h"] - prep[i - 1]["time_h"]
@@ -115,8 +119,10 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
 
 
 def summarise(c, n0, n1, dt):
-    keys = ["erosion_vol_L", "deposition_vol_L", "net_loss_L", "erosion_area_m2", "deposition_area_m2",
-            "max_depth_mm", "mean_depth_mm", "noise_mm", "thr_mm", "valid_area_m2", "common_coverage_pct"]
+    keys = ["erosion_vol_L", "erosion_vol_unc_L", "deposition_vol_L", "deposition_vol_unc_L",
+            "net_loss_L", "net_loss_unc_L", "erosion_area_m2", "deposition_area_m2",
+            "max_depth_mm", "mean_depth_mm", "noise_mm", "thr_mm", "offset_mm", "offset_source",
+            "valid_area_m2", "common_coverage_pct"]
     s = {"from": n0, "to": n1, "dt_h": dt, **{k: c[k] for k in keys}}
     s["gullies"], s["collapses"] = c["gullies"], c["collapses"]
     s["zones"], s["risk"], s["risk_reasons"] = c["zones"], c["risk"], c["risk_reasons"]
