@@ -41,8 +41,8 @@
 
 | 数据与验证环节 | 当前结果 |
 | --- | --- |
-| **合成高程基线**，直接测分析链 | 三个变化时相的冲刷体积低估 13.5% 至 20.3%。加入模拟漂移时，稳定区校正把末期冲刷估计从 1.51 L 提升到 2.68 L（真值 3.16 L）。 [漂移试验](test_drift.py) |
-| **渲染土箱影像**，对比两套重建后端 | VGGT 的两期共同有效覆盖率 100%，体积偏差 −91.3%，测点深度 RMSE 7.49 mm（18 点）。COLMAP + SGBM 分别为 37.0%、−47.8%、3.15 mm（9 点）。 |
+| **合成高程基线**，直接测分析链 | 三个变化时相的冲刷体积低估 10.7% 至 16.6%（稳态噪声 σ = 0.38 mm，报告附 1σ 体积不确定度）。加入模拟漂移时，稳定区校正把末期冲刷估计从 1.51 L 提升到 1.96 L（平面）与 2.73 L（非刚性，真值 3.16 L）。 [漂移试验](test_drift.py) |
+| **渲染土箱影像**，对比两套重建后端 | **COLMAP + SGBM（默认，纯 CPU）**：宽画幅立体校正 + 交会角选对升级后，两期共同有效覆盖率 **100.0%**，冲刷体积偏差 **−5.6%**（0.139 vs 0.148 L），测点深度 RMSE **1.63 mm**（18/18 点，R² = 0.928），冲沟长度 MAE 1.9 cm。**VGGT-1B（快速普查）**：覆盖率 100%，体积偏差 −91.3%，测点深度 RMSE 7.49 mm（18 点）。 [改造前后对比](docs/images/colmap-upgrade.png) |
 | **真实室内土箱激光高程图**，外部几何测试 | 已复现 USDA Walnut Gulch 降雨前后差分，发布边界内两期共同有效覆盖 99.96%。原始与中位数居中两种设置显示结果对全局高程偏移敏感。 [数据与复现](docs/真实土箱数据.md) |
 | **第三方野外点云**，检查预配准输入的处理流程 | 已完成从导入点云到生成报告。样本帧与降雨记录缺少对应时间，目前只能确认流程可运行。 |
 | **自采真实土箱**，独立量测 | 待验证。计划分别对照已知体积标定坑、定点深度和集沙槽干重换算的净流失体积。 |
@@ -51,21 +51,21 @@
 
 ### 固定机位高频轨道（2D 位移反演）
 
-多期照片能测毫米级体积，但两次到访之间是盲区——而失稳恰恰发生在那段时间。`slopevision/flow.py` 用一部固定相机补上这一轨：ArUco 边框提供米制尺度，逐帧单应性把画面矫正为正射图，再用 DIS 稠密光流对首帧求累积位移，输出位移云图、U95 与速率，直接复用同一套“超阈值并持续 2 s”的预警判据。
+多期照片能测毫米级体积，但两次到访之间是盲区——而失稳恰恰发生在那段时间。`slopevision/flow.py` 用一部固定相机补上这一轨：ArUco 边框提供米制尺度（亚像素角点 + ≥5 标志 RANSAC 单应性防外点），逐帧矫正为正射图，经 **5×5 中值去高光 + 局部高斯 Z-score 光度归一化（`znorm`）** 消除降雨润湿变暗与水膜反光影响，再用 DIS 稠密光流对首帧求累积位移，输出位移云图、U95 与速率，直接复用同一套“超阈值并持续 2 s”的预警判据。
 
-合成基准（900 mm 土箱、已知高斯形变场、叠加手持式相机抖动）上：
+合成基准（900 mm 土箱、已知高斯形变场、叠加手持式相机抖动）与降雨压力基准（42% 润湿变暗 + 闪烁 + 水膜反光 + 20° 斜拍 + 标志遮挡）结果：
 
-| 指标 | 结果 |
-| --- | --- |
-| U95 位移 RMSE | **0.39 mm**（峰值 29.41 mm，真值 28.84 mm） |
-| 位移场相关系数 | 0.986（移动区） |
-| 速率峰值 | 3.52 mm/s（真值 3.04 mm/s） |
-| 预警触发 | 3.8 s（真值 3.3 s，滞后约 0.5 s 来自平滑窗） |
+| 工况与方案 | U95 RMSE | U95 峰值（真值 28.84 mm） | 速率峰值（真值 3.04 mm/s） | 预警触发（真值 3.3 s） |
+| --- | --- | --- | --- | --- |
+| 常规抖动基准（`znorm`） | **0.38 mm** | 29.38 mm | 3.54 mm/s | 3.8 s |
+| 降雨压力基准 · 原版 `raw` | 29.64 mm（失效） | 118.15 mm | 125.70 mm/s | 3.4 s |
+| **降雨压力基准 · 升级 `znorm`** | **0.26 mm** | **29.19 mm** | **3.73 mm/s** | **3.4 s** |
 
-![固定机位 2D 位移反演合成基准](docs/images/flow-bench.png)
+![固定机位 2D 位移反演降雨压力消融](docs/images/flow-stress-compare.png)
 
 ```bash
-python bench/flow_demo.py                  # 合成基准：渲染 -> 反演 -> 与真值比对
+python bench/flow_demo.py                         # 常规抖动基准
+python bench/flow_demo.py --stress                # 降雨压力基准（润湿变暗 + 反光 + 斜拍 + 遮挡）
 python -m slopevision.flow --video clip.mp4 --layout markers.json --fps 10 --report flow.png
 ```
 
@@ -102,15 +102,13 @@ python bench/live_recon.py --epochs 0,30,60,90 --views 8    # 约 70 秒，重�
 
 ### 照片重建后端
 
-### 照片重建后端
-
-- **VGGT**（默认）。安装支持 CUDA 的 PyTorch，再在仓库根目录执行以下命令。首次使用会下载 `facebook/VGGT-1B` 权重。仓库默认每期最多处理 6 张照片，以适应 8 GB 显存，可按显存和拍摄情况调整 `--max-images`。
+- **COLMAP + SGBM**（默认量测后端，`--backend colmap`）。纯 CPU 运行，使用 `pycolmap` 求解带全局光束法平差的相机位姿，再以宽画幅立体校正（`alpha=1.0` + 垂直基线 90° 旋转支持）与基于三角化交会角/重叠率的像对筛选执行 OpenCV SGBM 稠密匹配。依赖 `pycolmap` 已列在 `requirements.txt`。
+- **VGGT-1B**（快速普查后端，`--backend vggt`）。安装支持 CUDA 的 PyTorch，再在仓库根目录执行以下命令。首次使用会下载 `facebook/VGGT-1B` 权重。默认每期处理 12 张照片（`--max-images 12 --conf-pct 0`，8 GB 显存实测峰值 5.57 GB）。
   ```bash
   git clone https://github.com/facebookresearch/vggt
   python -m pip install --no-deps -e ./vggt
   python -m pip install einops safetensors huggingface_hub
   ```
-- **COLMAP + SGBM**（`--backend colmap`）。使用 CPU，通过 COLMAP 求相机位姿，再以 OpenCV SGBM 做稠密匹配。依赖 `pycolmap` 已列在 `requirements.txt`。
 - **VGGT-Omega**（`--backend omega`）。先接受 `facebook/VGGT-Omega` 的权重许可，再用 `huggingface-cli login` 登录。
 - **缓存重放**（`--backend npz`）。使用已经保存的逐期 `.npz` 重建结果重跑分析。缓存包含 `points`、`colors`、`markers`。
 
@@ -131,7 +129,7 @@ python bench/benchmark.py --synth --out bench/runs/synth
    ```bash
    python -m slopevision.cli run --root data/s1 --layout layout.json --backend colmap
    ```
-4. REST API 提供 `POST /api/demo/synthetic`、`POST /api/jobs/folder`（输入 `root`、`layout`）、`GET /api/jobs/{id}`、`GET /api/jobs/{id}/file/report.html`。本地服务启动后可查看 [接口文档](http://127.0.0.1:8000/docs)。
+4. REST API 提供 `POST /api/demo/synthetic`、`POST /api/jobs/folder`（输入 `root`、`layout`、`backend`）、`POST /api/jobs/flow`（固定机位视频/图像序列位移反演）、`GET /api/jobs/{id}`、`GET /api/jobs/{id}/file/report.html`。本地服务启动后可查看 [接口文档](http://127.0.0.1:8000/docs)。
 
 ### SlopeWatch 照片分割
 
@@ -147,7 +145,7 @@ python -m slopevision.cli run --root examples/rendered_close --layout examples/r
 
 ## 资料与许可
 
-- 答辩材料：设计版 PDF（16 页，含监测看板与固定机位位移反演各一节）与可编辑 Word（19 页，内容更全：含监测看板、固定机位位移反演与答辩问答）。 [答辩材料 PDF](docs/slopvision-defense.pdf) · 重新生成见 [构建说明](tools/defense/README.md) · [可编辑 Word](docs/slopvision-defense.docx)
+- 答辩材料：设计版 PDF（17 页，含 COLMAP+SGBM 宽画幅立体校正升级、降雨压力光流消融、监测看板与自监督验证）与可编辑 Word（完整版）。 [答辩材料 PDF](docs/slopevision-defense.pdf) · 重新生成见 [构建说明](tools/defense/README.md) · [可编辑 Word](docs/slopevision-defense.docx)
 - 模块职责、算法与技术选型。 [模块与技术框架](docs/模块与技术框架.md)
 - 缺少标注数据时的自监督方案与原型实验。 [自监督标注框架](docs/自监督标注框架.md)
 - 实验设计、采集质量检查与测量记录。 [数据采集规范](docs/数据采集规范.md) · [试验记录简表](docs/试验记录简表.xlsx)

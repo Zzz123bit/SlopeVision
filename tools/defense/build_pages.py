@@ -8,9 +8,10 @@ import subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "workspace", "defense", "rebuild")
 CHROME = os.environ.get("CHROME", r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+FIG_UPGRADE = os.path.join(ROOT, "docs", "images", "colmap-upgrade.png")
 FIG_SUP = os.path.join(ROOT, "docs", "images", "selfsup-student.png")
 FIG_BOARD = os.path.join(ROOT, "docs", "images", "live-board-poster.jpg")
-FIG_FLOW = os.path.join(ROOT, "docs", "images", "flow-bench.png")
+FIG_FLOW = os.path.join(ROOT, "docs", "images", "flow-stress-compare.png")
 
 CSS = """
 @page { size: 595.28pt 841.89pt; margin: 0; }
@@ -70,6 +71,53 @@ def img_b64(path):
         return f"data:{mime};base64," + base64.b64encode(f.read()).decode()
 
 
+PAGE_UPGRADE = f"""
+<div class="page dense">
+  <div class="hdr"><span class="l">坡镜智安  /  SlopeVision</span><span class="r">核心算法升级 · 覆盖与精度突破</span></div>
+  <div class="title">从 37% 残缺到 100% 全覆盖量测</div>
+  <div class="sub">针对早期 COLMAP+SGBM 在环绕拍摄中覆盖仅 37%、冲刷体积低估 45.6% 的瓶颈，重构立体校正、像对选择与稳定区差分链路，在同一组 6 张/期渲染照片（纯 CPU）上实现精度与覆盖的双重突破。</div>
+  <div class="body">
+    <figure>
+      <img src="{img_b64(FIG_UPGRADE)}" alt="COLMAP+SGBM before and after upgrade">
+      <div class="cap">图 6　同一组 6 张/期照片的 COLMAP+SGBM 改造前后对比：左为原版 alpha=0 裁切导致的 X 形 37% 残缺覆盖，中为宽画幅立体校正 + 交会角选对后的 100% 完整高程变化图，右为 18 处独立测点实测与真值散点对比（R² = 0.928）。</div>
+    </figure>
+    <h2 style="margin-top:10pt">三项关键算法改进</h2>
+    <div class="two">
+      <div class="card" style="flex:1">
+        <h3>宽画幅校正 + 垂直基线旋转</h3>
+        <p>将 <code>stereoRectify</code> 改为 <code>alpha=1.0</code> 配合 1.25× 扩展画幅保留全视野，并增加有效源图腐蚀掩膜；对垂直基线像对施加 −90° 刚体旋转映射（三维往返误差 &lt;10⁻¹² m），消除 95% 斜向裁切损失。</p>
+      </div>
+      <div class="card tint" style="flex:1">
+        <h3>交会角像对筛选 + 稳定区不确定度</h3>
+        <p>以共视稀疏点三角化交会角（4°–32°）、基高比与重叠率替代单一光轴夹角，兼容环绕与平推扫描；DoD 改扣稳定区中位数（保护面蚀），并输出 1σ 体积不确定度与非刚性四象限防外推保护。</p>
+      </div>
+    </div>
+    <h2 style="margin-top:10pt">同口径基准实测（examples/rendered_close · 6 张/期 · 纯 CPU）</h2>
+    <table>
+      <thead><tr><th>指标</th><th>VGGT-1B（普查）</th><th>COLMAP+SGBM（原版）</th><th>COLMAP+SGBM（升级默认）</th></tr></thead>
+      <tbody>
+        <tr><td class="k">两期共同 DEM 覆盖率</td><td>100.0%</td><td>37.0%</td><td><b>100.0%</b>（+63.0 pp）</td></tr>
+        <tr><td class="k">冲刷体积误差（真值 0.148 L）</td><td>−91.3%</td><td>−45.6%（0.080 L）</td><td><b>−5.6%（0.139 ± 0.002 L）</b></td></tr>
+        <tr><td class="k">有效深度测点 / RMSE / R²</td><td>18/18 · 7.49 mm</td><td>9/18 · 2.97 mm · 0.795</td><td><b>18/18 · 1.63 mm · 0.928</b></td></tr>
+        <tr><td class="k">冲沟长度 MAE（真值 36 cm）</td><td>未检出</td><td>22.2 cm</td><td><b>1.9 cm</b>（误差降 11.7×）</td></tr>
+        <tr><td class="k">可信度评级 / 合成链误差</td><td>告警 / —</td><td>LOW（缺测告警）</td><td><b>OK（无告警）</b> / −10.7%~−16.6%</td></tr>
+      </tbody>
+    </table>
+    <div class="hr-note" style="margin-top:8pt">
+      结论：升级后的 COLMAP+SGBM 已成为默认量测后端，在不依赖 GPU、不增加照片张数的前提下同时满足“全覆盖 + 毫米级精度 + 可信度闭环”。
+    </div>
+  </div>
+  <div class="foot">
+    <div class="rule"></div>
+    <div class="row">
+      <span class="links"><span>资料</span><b>recon_colmap.py</b><b>change.py</b><b>test_upgrades.py</b></span>
+      <span class="num">12 / 17</span>
+    </div>
+  </div>
+</div>
+"""
+
+
 PAGE_BOARD = f"""
 <div class="page">
   <div class="hdr"><span class="l">坡镜智安  /  SlopeVision</span><span class="r">七、监测看板</span></div>
@@ -125,58 +173,55 @@ PAGE_FLOW = f"""
 <div class="page dense">
   <div class="hdr"><span class="l">坡镜智安  /  SlopeVision</span><span class="r">八、固定机位位移反演</span></div>
   <div class="title">两次到访之间，谁来盯着坡面</div>
-  <div class="sub">多期照片能测毫米级体积，但两次到访之间是盲区——而失稳常发生在那段时间。固定机位 + ArUco 尺度 + 稠密光流，补上秒级位移与预警。</div>
+  <div class="sub">固定机位 + ArUco RANSAC 单应性 + 5×5 中值去高光 + 局部高斯 Z-score 光度归一化（znorm）+ DIS 稠密光流，在真实降雨润湿变暗与反光条件下仍保持亚毫米级位移跟踪与秒级预警。</div>
   <div class="body">
-    <figure style="width:66%;margin:0 auto">
-      <img src="{img_b64(FIG_FLOW)}" alt="fixed-camera displacement benchmark">
-      <div class="cap">图 8　合成基准（900 mm 土箱、已知高斯形变场、叠加手持式相机抖动）：左上反演场与右上真值场一致；右下为速率与预警触发对比。</div>
+    <figure style="width:94%;margin:0 auto">
+      <img src="{img_b64(FIG_FLOW)}" alt="rainfall stress optical flow ablation">
+      <div class="cap">图 8　降雨压力消融（42% 渐进润湿变暗 + 闪烁 + 水膜高光 + 20° 斜拍 + 4.0–4.6 s 标志遮挡）：原版 raw 在润湿阶段飙升至 118 mm / 125.7 mm/s；升级 znorm 全程贴合真值（RMSE 0.26 mm），预警 3.4 s 对真值 3.3 s。</div>
     </figure>
-    <div class="two" style="margin-top:12pt">
-      <div style="flex:1.02">
-        <h2>一条高频轨</h2>
+    <div class="two" style="margin-top:10pt">
+      <div style="flex:1.05">
+        <h2>抗降雨退化高频轨</h2>
         <table>
           <tbody>
-            <tr><td class="k">米制尺度</td><td>ArUco 边框给出毫米坐标，逐帧单应性把画面矫正为正射图</td></tr>
-            <tr><td class="k">稠密位移</td><td>DIS 光流对首帧求累积位移，得到全场 U(x, y, t)（mm）</td></tr>
-            <tr><td class="k">指标</td><td>ROI 内 U95，平滑求导得速率 v95(t)</td></tr>
-            <tr><td class="k">预警</td><td>速率超阈值并持续 2 s 触发，与多期轨共用同一判据</td></tr>
+            <tr><td class="k">稳健单应性</td><td>亚像素 ArUco 角点 + ≥5 标志 RANSAC 抗反光外点，超 6 px 残差自动沿用上一有效位姿</td></tr>
+            <tr><td class="k">光度不变性</td><td>5×5 中值滤除水膜高光 + 局部高斯 Z-score 归一化，对乘性土壤润湿变暗数学不变</td></tr>
+            <tr><td class="k">预警与接口</td><td>ROI 内 U95 平滑求导，超阈值持续 2 s 触发；已接入 CLI、<code>POST /api/jobs/flow</code> 与 <code>/live?src=flow</code></td></tr>
           </tbody>
         </table>
       </div>
-      <div style="flex:1">
+      <div style="flex:0.95">
         <h2>与多期轨的分工</h2>
         <div class="two">
           <div class="card" style="flex:1">
-            <h3>低频 · 多期照片</h3>
-            <p>米制体积、冲沟长度、最大下切；按次更新，精度受配准与阈值影响。</p>
+            <h3>低频 · 三维量测</h3>
+            <p>COLMAP+SGBM 测米制体积（−5.6%）、冲沟与坍塌；附 1σ 不确定度与可信度告警。</p>
           </div>
           <div class="card tint" style="flex:1">
             <h3>高频 · 固定机位</h3>
-            <p>秒级全场位移与预警；只测垂直于光轴的方向，不做三维。</p>
+            <p>秒级全场 2D 位移与失稳预警；补齐两次巡检之间的时间盲区。</p>
           </div>
         </div>
       </div>
     </div>
-    <h2 style="margin-top:10pt">合成基准结果</h2>
+    <h2 style="margin-top:9pt">常规抖动与降雨压力消融结果（150 帧 · 10 fps）</h2>
     <table>
-      <thead><tr><th>指标</th><th>反演</th><th>真值</th></tr></thead>
+      <thead><tr><th>工况与方案</th><th>U95 RMSE</th><th>U95 峰值（真值 28.84 mm）</th><th>速率峰值（真值 3.04 mm/s）</th><th>预警触发（真值 3.3 s）</th></tr></thead>
       <tbody>
-        <tr><td class="k">U95 位移峰值</td><td>29.41 mm</td><td>28.84 mm</td></tr>
-        <tr><td class="k">U95 RMSE</td><td>0.39 mm</td><td>—</td></tr>
-        <tr><td class="k">位移场相关系数</td><td>0.986</td><td>—</td></tr>
-        <tr><td class="k">速率峰值</td><td>3.52 mm/s</td><td>3.04 mm/s</td></tr>
-        <tr><td class="k">预警触发</td><td>3.8 s</td><td>3.3 s</td></tr>
+        <tr><td class="k">常规抖动 · 升级 znorm</td><td><b>0.38 mm</b></td><td>29.38 mm</td><td>3.54 mm/s</td><td>3.8 s</td></tr>
+        <tr><td class="k">降雨压力 · 原版 raw</td><td>29.64 mm（失效）</td><td>118.15 mm</td><td>125.70 mm/s</td><td>3.4 s（虚假尖峰）</td></tr>
+        <tr><td class="k"><b>降雨压力 · 升级 znorm</b></td><td><b>0.26 mm（降 115×）</b></td><td><b>29.19 mm</b></td><td><b>3.73 mm/s</b></td><td><b>3.4 s</b></td></tr>
       </tbody>
     </table>
     <div class="hr-note" style="margin-top:6pt">
-      边界：标志必须可见；只测平面位移，不做三维；速率平滑带来约 0.5 s 滞后。当前为合成基准，真实视频采集与验证待完成。
+      边界：标志需可见（短暂遮挡自动沿用上一位姿）；只测平面位移不做三维；真实降雨视频采集与独立真值验证待完成。
     </div>
   </div>
   <div class="foot">
     <div class="rule"></div>
     <div class="row">
-      <span class="links"><span>资料</span><b>位移反演实现</b><b>合成基准</b><b>数据采集规范</b></span>
-      <span class="num">13 / 16</span>
+      <span class="links"><span>资料</span><b>slopevision/flow.py</b><b>bench/flow_demo.py --stress</b><b>docs/固定机位位移反演.md</b></span>
+      <span class="num">14 / 17</span>
     </div>
   </div>
 </div>
@@ -254,42 +299,42 @@ PAGE_FAIL = f"""
   <div class="body">
     <h2 style="margin-top:2pt">附录 B　试过但没走通的路线</h2>
     <table>
-      <tr><th style="width:27%">尝试</th><th style="width:47%">实际结果</th><th>处理方式</th></tr>
-      <tr><td class="k">单用 VGGT 做量测</td><td>深度 RMSE 7.49 mm；冲刷量 −91.3%；20 mm 塌陷只测到 8–13 mm</td>
-          <td>降级为快速普查后端，量测默认 COLMAP</td></tr>
-      <tr><td class="k">SimCLR 式“自动标注”</td><td>对比学习只学表示、不产标签；随机增强还破坏几何对应</td>
-          <td>改为几何对应监督的对比学习</td></tr>
-      <tr><td class="k">用 VGGT 当几何教师</td><td>按 3σ 规则阈值需 22.5 mm，超过土箱全部变化，标签为空</td>
-          <td>教师改用 COLMAP（3.15 mm）</td></tr>
-      <tr><td class="k">扩场景训练学生模型</td><td>24 场景 + 差分输入后，全监督 0.385 仍低于手工基线 0.506</td>
-          <td>暂停该线，改差分先验与中心线任务</td></tr>
-      <tr><td class="k">LightGlue + BA 混合重建</td><td>依赖安装与联调未完成</td><td>列为 P1 路线，尚未做</td></tr>
+      <tr><th style="width:26%">尝试</th><th style="width:42%">实际结果</th><th>处理方式</th></tr>
+      <tr><td class="k">单用 VGGT 做量测</td><td>RMSE 7.49 mm；冲刷 −91.3%；塌陷压浅</td>
+          <td>降级普查；量测默认升级版 COLMAP（1.63 mm）</td></tr>
+      <tr><td class="k">原版 alpha=0 校正</td><td>斜拍裁掉 95% 画面，覆盖 37%、体积 −45.6%</td>
+          <td>改宽画幅 alpha=1.0 + 交会角选对（100% / −5.6%）</td></tr>
+      <tr><td class="k">原始灰度 DIS 光流</td><td>42% 润湿变暗 + 反光下 RMSE 飙至 29.64 mm</td>
+          <td>改中值去高光 + 局部 Z-score（降至 0.26 mm）</td></tr>
+      <tr><td class="k">SimCLR“自动标注”</td><td>只学表示不产标签；随机增强破坏几何对应</td>
+          <td>改为几何对应对比学习（recall@1: 1.3%→73.7%）</td></tr>
+      <tr><td class="k">扩场景学生模型</td><td>24 场景 + 差分输入，全监督 0.385 &lt; 基线 0.506</td>
+          <td>暂停该线，保持几何量测为对外定量主线</td></tr>
     </table>
-    <h2 style="margin-top:13pt">附录 C　被我们纠正过的结论</h2>
+    <h2 style="margin-top:8pt">附录 C　被我们纠正过的结论</h2>
     <table>
       <tr><th style="width:30%">旧结论</th><th style="width:38%">问题所在</th><th>更正后</th></tr>
       <tr><td class="k">“8 帧就爆显存”</td><td>基于上游旧版本的一个内存 bug</td>
           <td>修复后 16 帧仅 5.74 GB、90 s</td></tr>
       <tr><td class="k">“OPARA 误差 −2.6%”</td><td>把单场估计与两场合计真值相比</td>
-          <td>实测 +99%／−45%，且缺帧时间戳，不主张精度</td></tr>
+          <td>实测 +99%／−45%，缺帧时间戳，不主张精度</td></tr>
       <tr><td class="k">“语义分割可用于定量”</td><td>原模型基于合成图像训练</td>
           <td>报告只作辅助参考，不参与精度结论</td></tr>
     </table>
-    <h2 style="margin-top:13pt">一条路走不通的判据</h2>
+    <h2 style="margin-top:8pt">一条路走不通的判据</h2>
     <div class="two">
       <div class="card" style="flex:1"><p><b>有独立真值对照</b><br>没有真值时只能确认“能跑”，不能确认“跑得对”。</p></div>
-      <div class="card" style="flex:1"><p><b>换实现可复现</b><br>同一批数据换后端仍得同一结论，才不是训练偶然。</p></div>
+      <div class="card" style="flex:1"><p><b>换实现可复现</b><br>同一批数据换后端仍得同一结论，才不是偶然。</p></div>
       <div class="card" style="flex:1"><p><b>误差能归因</b><br>能说清是几何、阈值还是数据问题，才值得继续投入。</p></div>
     </div>
-    <h2 style="margin-top:12pt">下一步的三个候选</h2>
+    <h2 style="margin-top:8pt">下一步的三个候选</h2>
     <div class="two">
-      <div class="card tint" style="flex:1"><p><b>差分先验 + 残差学习</b><br>不从头学，只学手工差分的修正量，最可能先超过 0.506 基线。</p></div>
-      <div class="card tint" style="flex:1"><p><b>多视明暗与阴影输入</b><br>把每视的光照变化作为额外通道，补上正视正射图丢失的信息。</p></div>
-      <div class="card tint" style="flex:1"><p><b>改为中心线任务</b><br>从逐像素分割改为冲沟中心线与连通域，避开细边界评测。</p></div>
+      <div class="card tint" style="flex:1"><p><b>真实标定坑闭环</b><br>桌面微缩土箱 + 量杯挖坑，先补真实照片体积真值。</p></div>
+      <div class="card tint" style="flex:1"><p><b>多视混合重建</b><br>融合 VGGT 弱纹理先验与 COLMAP 高精度几何。</p></div>
+      <div class="card tint" style="flex:1"><p><b>便携标定框实物</b><br>刚性防水标定框 + 固定支架，增强现场演示质感。</p></div>
     </div>
-    <div class="hr-note" style="margin-top:12pt">
-      答辩时主动讲这一页：评委最容易追问“哪里不行”，把失败记录、旧结论的更正和判断依据摊开，
-      比声称“全线成功”更经得起追问。
+    <div class="hr-note" style="margin-top:8pt">
+      答辩时主动讲这一页：评委最容易追问“哪里不行”，把问题发现、算法升级与边界判断摊开，比声称“全线完美”更经得起追问。
     </div>
   </div>
   <div class="foot">
@@ -304,7 +349,7 @@ PAGE_FAIL = f"""
 
 
 def main():
-    html = f"<!doctype html><html><head><meta charset='utf-8'><style>{CSS}</style></head><body>{PAGE_BOARD}{PAGE_FLOW}{PAGE_SUP}{PAGE_FAIL}</body></html>"
+    html = f"<!doctype html><html><head><meta charset='utf-8'><style>{CSS}</style></head><body>{PAGE_UPGRADE}{PAGE_BOARD}{PAGE_FLOW}{PAGE_SUP}{PAGE_FAIL}</body></html>"
     os.makedirs(OUT, exist_ok=True)
     html_path = os.path.join(OUT, "new_pages.html")
     with open(html_path, "w", encoding="utf-8") as f:

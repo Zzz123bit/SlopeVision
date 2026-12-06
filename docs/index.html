@@ -225,20 +225,21 @@
         <h2 id="validation-title">验证进展</h2>
         <p>渲染照片基准使用有已知真值的两时相土箱场景，能检查三维重建到冲淤计量的整条流程。</p>
       </div>
-      <p class="ablation"><strong>稳定区校正</strong>　含模拟漂移的合成试验中，末期冲刷估计由 1.51 L 提升到 2.68 L，真值为 3.16 L。 <a href="https://github.com/Zzz123bit/SlopeVision/blob/main/test_drift.py">复现实验</a></p>
+      <p class="ablation"><strong>稳定区校正</strong>　含模拟漂移的合成试验中，末期冲刷估计由 1.51 L 提升到 1.96 L（平面）与 2.73 L（非刚性），真值为 3.16 L。 <a href="https://github.com/Zzz123bit/SlopeVision/blob/main/test_drift.py">复现实验</a></p>
       <div class="validation-grid">
         <div class="evidence">
           <table aria-describedby="bench-note">
-            <caption>渲染照片基准 · 两时相</caption>
+            <caption>渲染照片基准 · 两时相（每期 6 张）</caption>
             <thead>
               <tr><th scope="col">重建后端</th><th scope="col">冲刷量偏差</th><th scope="col">测点深度 RMSE</th><th scope="col">两期共同覆盖</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row">VGGT</th><td>−91.3%</td><td>7.49 mm</td><td>100%</td></tr>
-              <tr><th scope="row">COLMAP + SGBM</th><td>−47.8%</td><td>3.15 mm</td><td>37.0%</td></tr>
+              <tr><th scope="row">VGGT-1B（快速普查）</th><td>−91.3%</td><td>7.49 mm</td><td>100.0%</td></tr>
+              <tr><th scope="row">COLMAP + SGBM（原版 alpha=0）</th><td>−45.6%</td><td>2.97 mm</td><td>37.0%</td></tr>
+              <tr><th scope="row"><strong>COLMAP + SGBM（升级版，默认）</strong></th><td><strong>−5.6%</strong></td><td><strong>1.63 mm</strong></td><td><strong>100.0%</strong></td></tr>
             </tbody>
           </table>
-          <p id="bench-note">VGGT 与 COLMAP + SGBM 的 RMSE 分别来自 18 个和 9 个有效测点。VGGT 在该样例中明显低估浅层冲刷。</p>
+          <p id="bench-note">升级宽画幅立体校正（alpha=1.0）与交会角像对筛选后，COLMAP + SGBM 在纯 CPU 上恢复全部 18/18 测点（R² = 0.928，冲沟长度误差 1.9 cm）。<a href="images/colmap-upgrade.png">查看改造前后对比图</a></p>
         </div>
         <div class="validation-aside">
           <h3>真实照片端到端验证待完成</h3>
@@ -258,24 +259,23 @@
       <div class="validation-grid" style="margin-top:18px">
         <div class="evidence">
           <table>
-            <caption>固定机位 2D 位移反演 · 合成基准（相机抖动 + 已知形变场）</caption>
+            <caption>固定机位 2D 位移反演 · 常规抖动与降雨压力消融</caption>
             <thead>
-              <tr><th scope="col">指标</th><th scope="col">反演</th><th scope="col">真值</th></tr>
+              <tr><th scope="col">工况与方案</th><th scope="col">U95 RMSE</th><th scope="col">峰值（真值 28.84 mm）</th><th scope="col">预警（真值 3.3 s）</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row">U95 位移峰值</th><td>29.41 mm</td><td>28.84 mm</td></tr>
-              <tr><th scope="row">U95 RMSE</th><td colspan="2">0.39 mm（位移场相关系数 0.986）</td></tr>
-              <tr><th scope="row">速率峰值</th><td>3.52 mm/s</td><td>3.04 mm/s</td></tr>
-              <tr><th scope="row">预警触发</th><td>3.8 s</td><td>3.3 s</td></tr>
+              <tr><th scope="row">常规抖动（升级 znorm）</th><td>0.38 mm</td><td>29.38 mm</td><td>3.8 s</td></tr>
+              <tr><th scope="row">降雨压力（原版 raw）</th><td>29.64 mm</td><td>118.15 mm</td><td>3.4 s（速率误飙）</td></tr>
+              <tr><th scope="row"><strong>降雨压力（升级 znorm）</strong></th><td><strong>0.26 mm</strong></td><td><strong>29.19 mm</strong></td><td><strong>3.4 s</strong></td></tr>
             </tbody>
           </table>
-          <p>ArUco 单应性给出米制尺度，DIS 稠密光流对首帧求累积位移；预警滞后约 0.5 s 来自速率平滑窗。</p>
+          <p>引入 5×5 中值去高光与局部高斯 Z-score 光度归一化后，42% 润湿变暗、水膜反光与 20° 斜拍压力下的 U95 RMSE 下降 115 倍。</p>
         </div>
         <div class="validation-aside">
           <h3>双轨：低频量测 + 高频预警</h3>
           <p>多期照片给出米制体积与冲沟；固定机位视频补上两次到访之间的秒级位移与预警，两条轨共用同一套 U95 与阈值判据。</p>
           <a class="text-link" href="https://github.com/Zzz123bit/SlopeVision/blob/main/docs/%E5%9B%BA%E5%AE%9A%E6%9C%BA%E4%BD%8D%E4%BD%8D%E7%A7%BB%E5%8F%8D%E6%BC%94.md">使用说明与标志布局 <span aria-hidden="true">↗</span></a>
-          <a class="text-link" href="images/flow-bench.png">查看基准图</a>
+          <a class="text-link" href="images/flow-stress-compare.png">查看降雨压力消融图</a>
         </div>
       </div>
     </section>
