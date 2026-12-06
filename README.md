@@ -147,7 +147,7 @@ python -m slopevision.cli run --root examples/rendered_close --layout examples/r
 
 ## 资料与许可
 
-- 答辩材料：设计版 PDF（16 页，含监测看板与固定机位位移反演各一节）与可编辑 Word（19 页，内容更全：含监测看板、固定机位位移反演与答辩问答）。 [答辩材料 PDF](docs/slopvision-defense.pdf) · [可编辑 Word](docs/slopvision-defense.docx)
+- 答辩材料：设计版 PDF（16 页，含监测看板与固定机位位移反演各一节）与可编辑 Word（19 页，内容更全：含监测看板、固定机位位移反演与答辩问答）。 [答辩材料 PDF](docs/slopvision-defense.pdf) · 重新生成见 [构建说明](tools/defense/README.md) · [可编辑 Word](docs/slopvision-defense.docx)
 - 模块职责、算法与技术选型。 [模块与技术框架](docs/模块与技术框架.md)
 - 缺少标注数据时的自监督方案与原型实验。 [自监督标注框架](docs/自监督标注框架.md)
 - 实验设计、采集质量检查与测量记录。 [数据采集规范](docs/数据采集规范.md) · [试验记录简表](docs/试验记录简表.xlsx)
