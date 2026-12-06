@@ -69,7 +69,7 @@ python bench/flow_demo.py                  # 合成基准：渲染 -> 反演 -> 
 python -m slopevision.flow --video clip.mp4 --layout markers.json --fps 10 --report flow.png
 ```
 
-已知边界：需要标志在画面内可见；只测与相机光轴垂直的平面位移，不做三维；速率平滑会带来约 0.5 s 滞后。接入看板的实拍回放模式是下一步。
+已知边界：需要标志在画面内可见；只测与相机光轴垂直的平面位移，不做三维；速率平滑会带来约 0.5 s 滞后。看板已支持该数据源回放（`/live?src=flow`），完整用法与标志布局见 [固定机位位移反演](docs/固定机位位移反演.md)。
 
 ## 本地运行
 
@@ -147,7 +147,7 @@ python -m slopevision.cli run --root examples/rendered_close --layout examples/r
 
 ## 资料与许可
 
-- 答辩材料：设计版 PDF（15 页，含监测看板一节）与可编辑 Word（内容更全，含答辩问答）。 [答辩材料 PDF](docs/slopvision-defense.pdf) · [可编辑 Word](docs/slopvision-defense.docx)
+- 答辩材料：设计版 PDF（16 页，含监测看板与固定机位位移反演各一节）与可编辑 Word（内容更全，含答辩问答）。 [答辩材料 PDF](docs/slopvision-defense.pdf) · [可编辑 Word](docs/slopvision-defense.docx)
 - 模块职责、算法与技术选型。 [模块与技术框架](docs/模块与技术框架.md)
 - 缺少标注数据时的自监督方案与原型实验。 [自监督标注框架](docs/自监督标注框架.md)
 - 实验设计、采集质量检查与测量记录。 [数据采集规范](docs/数据采集规范.md) · [试验记录简表](docs/试验记录简表.xlsx)
