@@ -372,7 +372,7 @@ PAGE_FAIL = f"""
       <div class="card tint" style="flex:1"><p><b>便携标定框实物</b><br>刚性防水标定框 + 固定支架，增强现场演示质感。</p></div>
     </div>
     <div class="hr-note" style="margin-top:8pt">
-      答辩时主动讲这一页：评委最容易追问“哪里不行”，把问题发现、算法升级与边界判断摊开，比声称“全线完美”更经得起追问。
+      验证口径说明：完整保留各阶段问题定位、算法升级与适用边界记录，确保系统所有指标均附带可核验的成立条件。
     </div>
   </div>
   <div class="foot">
