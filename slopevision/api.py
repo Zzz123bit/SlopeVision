@@ -37,6 +37,15 @@ class FlowDemoReq(BaseModel):
     fb_max_px: Optional[float] = 1.5
 
 
+class QuickReconReq(BaseModel):
+    folder: str
+    backend: str = "vggt"           # vggt (GPU ~3s) | colmap (CPU ~15s)
+    max_images: int = 12
+    conf_pct: int = 30
+    layout: Optional[str] = None
+    max_width: int = 392
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     return open(os.path.join(WEB, "index.html"), encoding="utf-8").read()
@@ -46,6 +55,21 @@ def index():
 def live_page():
     """Monitoring-board demo: same layout language as the deck and the reports."""
     return open(os.path.join(WEB, "live.html"), encoding="utf-8").read()
+
+
+@app.get("/recon", response_class=HTMLResponse)
+def recon_page(job: Optional[str] = None):
+    """60fps WebGL2 3D Reconstruction Studio (with live local folder reconstruction & camera fly-to)."""
+    if job:
+        j = service.JOBS.get(job)
+        if j:
+            p = os.path.join(j["out_dir"], "viewer3d.html")
+            if os.path.isfile(p):
+                return open(p, encoding="utf-8").read()
+    recon_html = os.path.join(WEB, "recon.html")
+    if os.path.isfile(recon_html):
+        return open(recon_html, encoding="utf-8").read()
+    raise HTTPException(404, "web/recon.html not built yet")
 
 
 _LIVE_CACHE = {}
@@ -285,6 +309,23 @@ def run_dccrp_job(root: Optional[str] = None):
     if not os.path.isdir(os.path.join(raw_dir, "04_Motion_Experiment")):
         raise HTTPException(400, f"DCCRP raw folder not found: {raw_dir} (download Zenodo 21441791 into data/dccrp/extracted)")
     return _brief(service.dccrp_job(raw_dir))
+
+
+@app.post("/api/recon/quick")
+def run_quick_recon(req: QuickReconReq):
+    folder = os.path.abspath(req.folder.strip())
+    if not os.path.isdir(folder):
+        raise HTTPException(400, f"folder not found: {folder}")
+    if req.backend not in ("vggt", "colmap"):
+        raise HTTPException(400, f"unknown backend: {req.backend}")
+    lay = req.layout.strip() if req.layout else None
+    if lay and not os.path.isabs(lay):
+        cand = os.path.join(folder, lay)
+        lay = cand if os.path.isfile(cand) else os.path.abspath(lay)
+    return _brief(service.quick_recon_job(
+        folder, backend=req.backend, max_images=max(3, min(int(req.max_images), 24)),
+        conf_pct=max(0, min(int(req.conf_pct), 90)), layout_path=lay, max_width=int(req.max_width),
+    ))
 
 
 @app.get("/api/examples")

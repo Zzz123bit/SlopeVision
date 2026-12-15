@@ -329,3 +329,108 @@ def dccrp_job(dccrp_root=None):
         return payload
     start_job(job, fn)
     return job
+
+
+def quick_recon_job(folder, backend="vggt", max_images=12, conf_pct=30, layout_path=None, max_width=392):
+    """Single-folder fast 3D reconstruction emitting cloud.ply, scene.json and standalone viewer3d.html."""
+    from . import align, dem, viewer3d
+
+    job = new_job("quick_recon")
+
+    def fn(say):
+        os.makedirs(job["out_dir"], exist_ok=True)
+        say(f"reconstructing {folder} with {backend} (max_images={max_images})")
+        kw = {}
+        if backend == "vggt":
+            kw = {"max_images": max_images, "conf_pct": 0, "max_width": max_width}
+        elif backend == "colmap":
+            kw = {"log": say}
+        rec = recon.reconstruct(folder, backend=backend, **kw)
+        pts = np.asarray(rec["points"], dtype=np.float32)
+        rgb = np.asarray(rec["colors"], dtype=np.uint8)
+        conf = np.asarray(rec.get("conf"), dtype=np.float32) if rec.get("conf") is not None else None
+        cams = rec.get("cameras") or []
+
+        markers_out = []
+        roi_box = None
+        metric_units = False
+        metrics = [
+            {"k": "照片张数", "v": f"{rec.get('n_images', len(cams))} 张"},
+            {"k": "重建后端", "v": backend.upper()},
+        ]
+        if rec.get("infer_sec") is not None:
+            metrics.append({"k": "重建耗时", "v": f"{rec['infer_sec']:.2f} s"})
+        if rec.get("peak_gb"):
+            metrics.append({"k": "峰值显存", "v": f"{rec['peak_gb']:.2f} GB"})
+
+        if layout_path and os.path.isfile(layout_path) and rec.get("markers"):
+            say(f"aligning to ArUco metric layout: {layout_path}")
+            lay = load_layout(layout_path)
+            P_b, ainfo, (s, R, t) = align.align_to_board(pts, rec["markers"], lay["markers"], return_xform=True)
+            cams_b = align.transform_cameras(cams, s, R, t)
+            cfg = {"markers": lay["markers"], **lay.get("config", {})}
+            from .config import make_config
+            cfg = make_config(cfg)
+            keep = dem.board_mask(P_b, cfg)
+            P_b = P_b[keep]
+            rgb = rgb[keep]
+            conf = conf[keep] if conf is not None else None
+            frame, roi = dem.setup_frame(P_b, cfg)
+            cx, cy = 0.5 * (roi[0] + roi[1]), 0.5 * (roi[2] + roi[3])
+            shift = np.array([cx, cy, 0.0], dtype=np.float64)
+            pts_disp = (dem.to_slope(P_b, frame) - shift).astype(np.float32)
+            cams_disp = []
+            for c in cams_b:
+                ps = dem.to_slope(np.asarray(c["pos"], dtype=np.float64).reshape(1, 3), frame)[0] - shift
+                cams_disp.append({
+                    "name": c.get("name", ""), "thumb": c.get("thumb", ""),
+                    "pos": ps.tolist(),
+                    "right": (np.asarray(c["right"], dtype=np.float64) @ frame["R"]).tolist(),
+                    "down": (np.asarray(c["down"], dtype=np.float64) @ frame["R"]).tolist(),
+                    "forward": (np.asarray(c["forward"], dtype=np.float64) @ frame["R"]).tolist(),
+                })
+            for mid, xyz in lay["markers"].items():
+                ms = dem.to_slope(np.asarray(xyz, dtype=np.float64).reshape(1, 3), frame)[0] - shift
+                markers_out.append({"id": str(mid), "pos": ms.tolist()})
+            roi_box = [roi[0] - cx, roi[1] - cx, roi[2] - cy, roi[3] - cy]
+            metric_units = True
+            metrics.append({"k": "标定残差", "v": f"{ainfo['rmse_mm']:.2f} mm"})
+        else:
+            say("auto-uprighting scene from camera up vectors (markerless mode)")
+            pts_disp, cams_disp = viewer3d.align_free_scene_upright(pts, cams)
+
+        # Save filtered PLY + WebGL2 scene JSON + standalone offline viewer3d.html
+        ply_path = os.path.join(job["out_dir"], "cloud.ply")
+        if conf is not None and conf_pct > 0:
+            m_ply = conf >= np.percentile(conf, conf_pct)
+            viewer3d.write_ply_rgb(ply_path, pts_disp[m_ply], rgb[m_ply])
+        else:
+            viewer3d.write_ply_rgb(ply_path, pts_disp, rgb)
+
+        label = f"{os.path.basename(os.path.abspath(folder))} ({backend.upper()})"
+        subtitle = f"{len(cams_disp)} 张照片 · {backend.upper()}" + (f" · {rec['infer_sec']:.2f}s" if rec.get("infer_sec") else "")
+        scene = viewer3d.pack_scene(
+            scene_id=f"quick_{job['id']}",
+            label=label,
+            pts=pts_disp,
+            rgb=rgb,
+            conf=conf,
+            cameras=cams_disp,
+            markers=markers_out,
+            roi_box=roi_box,
+            metrics=metrics,
+            subtitle=subtitle,
+            init_conf_pct=int(conf_pct) if backend == "vggt" else 0,
+            max_points=320000,
+            metric_units=metric_units,
+        )
+        with open(os.path.join(job["out_dir"], "scene.json"), "w", encoding="utf-8") as f:
+            json.dump(scene, f, ensure_ascii=False)
+        html = viewer3d.render_viewer_html([scene], title=f"SlopeVision 3D 重建 · {label}", server_mode=False)
+        with open(os.path.join(job["out_dir"], "viewer3d.html"), "w", encoding="utf-8") as f:
+            f.write(html)
+        say(f"done: {scene['count']:,} points, {len(cams_disp)} cameras -> viewer3d.html & cloud.ply")
+        return {"kind": "quick_recon", "label": label, "n_points": scene["count"], "n_cameras": len(cams_disp),
+                "scene_json": "scene.json", "viewer3d_html": "viewer3d.html", "ply": "cloud.ply"}
+    start_job(job, fn)
+    return job

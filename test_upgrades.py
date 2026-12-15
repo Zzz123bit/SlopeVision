@@ -5,7 +5,7 @@ import unittest
 import cv2
 import numpy as np
 
-from slopevision import change, config, dem, flow, recon_colmap, register, stereo
+from slopevision import align, change, config, dem, flow, recon_colmap, register, stereo, viewer3d
 
 
 class UpgradeRegressionTest(unittest.TestCase):
@@ -150,6 +150,56 @@ class UpgradeRegressionTest(unittest.TestCase):
         Xrec, epi = stereo.triangulate_stereo(cal["PL"], cal["PR"], uvL[16:], uvR[16:])
         self.assertLess(float(np.linalg.norm(Xrec - Xw[16:], axis=1).mean()), 0.005)
         self.assertLess(float(epi.max()), 0.5)
+
+    def test_viewer3d_camera_transform_pack_and_html(self):
+        rng = np.random.default_rng(99)
+        pts = np.column_stack([rng.uniform(-0.4, 0.4, 400), rng.uniform(-0.4, 0.4, 400), rng.uniform(-0.02, 0.02, 400)])
+        cols = rng.integers(30, 230, (400, 3), dtype=np.uint8)
+        conf = rng.uniform(0.2, 1.0, 400)
+        cams = [{
+            "name": "00.jpg",
+            "pos": [0.0, -0.8, 0.9],
+            "right": [1.0, 0.0, 0.0],
+            "down": [0.0, -0.6, -0.8],
+            "forward": [0.0, 0.8, -0.6],
+            "thumb": "",
+        }]
+
+        # Similarity transform on camera pose preserves orthonormality and moves position accurately
+        ang = np.deg2rad(35.0)
+        R = np.array([[np.cos(ang), -np.sin(ang), 0.0], [np.sin(ang), np.cos(ang), 0.0], [0.0, 0.0, 1.0]])
+        t = np.array([0.2, -0.1, 0.5])
+        s = 1.5
+        cams_t = align.transform_cameras(cams, s, R, t)
+        expected_pos = s * (R @ np.array(cams[0]["pos"])) + t
+        self.assertLess(float(np.linalg.norm(np.array(cams_t[0]["pos"]) - expected_pos)), 1e-9)
+        self.assertAlmostEqual(float(np.dot(cams_t[0]["right"], cams_t[0]["down"])), 0.0, places=6)
+        self.assertAlmostEqual(float(np.linalg.norm(cams_t[0]["forward"])), 1.0, places=6)
+
+        # Free upright alignment keeps point cloud finite and camera oriented upright
+        pts_u, cams_u = viewer3d.align_free_scene_upright(pts, cams_t)
+        self.assertEqual(pts_u.shape, pts.shape)
+        self.assertEqual(len(cams_u), 1)
+        self.assertLess(cams_u[0]["down"][2], 0.0)
+
+        dz_mm = rng.uniform(-15.0, 8.0, 400)
+        scene = viewer3d.pack_scene(
+            "t1", "T1 Test", pts, rgb=cols, conf=conf, dz_mm=dz_mm, cameras=cams_t,
+            markers=[{"id": "0", "pos": [-0.45, -0.45, 0.0]}, {"id": "1", "pos": [0.45, 0.45, 0.0]}],
+            roi_box=[-0.4, 0.4, -0.4, 0.4], max_points=250,
+            metrics=[{"k": "冲刷体积", "v": "0.14 L"}],
+        )
+        self.assertEqual(scene["count"], 250)
+        self.assertTrue(scene["hasDz"])
+        self.assertEqual(len(scene["cameras"]), 1)
+        self.assertEqual(len(scene["markers"]), 2)
+
+        html = viewer3d.render_viewer_html([scene], title="UnitTest 3D", server_mode=True)
+        self.assertIn("webgl2", html)
+        self.assertIn("uZScale", html)
+        self.assertIn("aDz", html)
+        self.assertIn("T1 Test", html)
+        self.assertIn("/api/recon/quick", html)
 
 
 if __name__ == "__main__":

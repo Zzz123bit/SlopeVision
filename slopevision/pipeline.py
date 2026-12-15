@@ -6,19 +6,25 @@ from .config import make_config
 
 
 def prepare_epoch(ep, cfg, baseline_board=None):
-    """ep: {name, time_h, points, markers, colors?}. Returns epoch dict with 'board' points and align info."""
-    P, info = align.align_to_board(ep["points"], ep["markers"], cfg["markers"])
+    """ep: {name, time_h, points, markers, colors?, conf?, cameras?}. Returns epoch dict with 'board' points."""
+    P, info, (s, R, t) = align.align_to_board(ep["points"], ep["markers"], cfg["markers"], return_xform=True)
+    cams = align.transform_cameras(ep.get("cameras"), s, R, t)
     col = ep.get("colors")
-    keep = dem.board_mask(P, cfg)                          # keep colours aligned with the cropped cloud
+    conf = ep.get("conf")
+    keep = dem.board_mask(P, cfg)                          # keep colours & conf aligned with the cropped cloud
     Pc = P[keep]
     colc = np.asarray(col)[keep] if col is not None and len(col) == len(P) else None
+    confc = np.asarray(conf)[keep] if conf is not None and len(conf) == len(P) else None
     if baseline_board is not None and cfg["icp_refine"]:
-        Pc2, icp = align.icp_trimmed(Pc, baseline_board)
+        Pc2, icp, (R_icp, t_icp) = align.icp_trimmed(Pc, baseline_board, return_xform=True)
         if icp["icp_shift_mm"] < 20:           # refuse suspicious large ICP jumps
             Pc, info = Pc2, {**info, **icp}
+            cams = align.transform_cameras(cams, 1.0, R_icp, t_icp)
         else:
             info["icp_skipped"] = f"shift {icp['icp_shift_mm']:.0f} mm"
-    prepared = {"name": ep["name"], "time_h": ep.get("time_h"), "board": Pc, "align": info, "colors": colc}
+    prepared = {"name": ep["name"], "time_h": ep.get("time_h"), "board": Pc, "align": info, "colors": colc,
+                "conf": confc, "cameras": cams, "backend": ep.get("backend"),
+                "infer_sec": ep.get("infer_sec"), "peak_gb": ep.get("peak_gb")}
     if "visual_labels" in ep or "visual_views" in ep:
         labels, views = np.asarray(ep.get("visual_labels")), np.asarray(ep.get("visual_views"))
         if (labels.shape != (len(P),) or views.shape != (len(P),) or labels.dtype != np.uint8
@@ -111,8 +117,9 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
     save_clouds(prep, frame, out_dir)
     results["clouds"] = [f"cloud_{i}.ply" for i in range(len(prep))]
     results["report_html"] = viz.write_report(results, out_dir)
-    from . import board
+    from . import board, viewer3d
     results["board_html"] = board.write_board(dems, cmps, prep, cfg, results["figures"], out_dir, results=results)
+    results["viewer3d_html"] = viewer3d.write_viewer3d(prep, dems, cmps, frame, roi, cfg, results, out_dir)
     with open(os.path.join(out_dir, "results.json"), "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=1, default=_np)
     return results

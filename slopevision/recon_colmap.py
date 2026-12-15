@@ -277,7 +277,7 @@ def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=N
         return cached_mask
 
     pair_options = {"labels_for_view": labels_for_view} if segmenter is not None else {}
-    pts, cols, pairs = [], [], []
+    pts, cols, confs, pairs = [], [], [], []
     visual_labels, visual_views = [], []
     for i, j, tri_deg, bh, overlap in selected:      # sorted by i so per-view segmentation mask stays cached
         X, c, note, *labels = _pair_cloud(ims[i], ims[j], rec, uimg, sparse_xyz, alpha=alpha, block=block,
@@ -286,6 +286,12 @@ def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=N
                       "overlap": overlap, "points": int(len(X)), "note": note})
         if len(X):
             pts.append(X); cols.append(c)
+            # Pair quality score modulated by radial distance from pair centroid (higher interior fidelity)
+            pair_q = float(overlap * np.exp(-0.5 * ((tri_deg - 15.0) / 10.0) ** 2))
+            ctr = np.median(X, axis=0)
+            rad = np.linalg.norm(X - ctr, axis=1)
+            rad_q = 1.0 / (1.0 + (rad / max(float(np.percentile(rad, 75)), 1e-4)) ** 2)
+            confs.append((pair_q * (0.4 + 0.6 * rad_q)).astype(np.float32))
             if labels:
                 visual_labels.append(labels[0])
                 visual_views.append(np.full(len(X), i, dtype=np.int32))
@@ -295,9 +301,23 @@ def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=N
                            f"take more photos with overlapping viewpoints (~10–15 deg step)")
     mk, views = _triangulate_markers(rec, uimg, dict_name)
     P = np.concatenate(pts).astype(np.float32)
-    say(f"SGBM: {used}/{len(pairs)} pairs gave points, {len(P)} dense points, markers {sorted(mk)}, {time.time()-t0:.1f}s")
-    out = {"points": P, "colors": np.concatenate(cols).astype(np.uint8), "markers": mk, "marker_views": views,
-           "n_images": len(ims), "stats": {"reproj_px": float(reproj), "pairs": pairs, "pairs_used": used}}
+    C = np.concatenate(confs).astype(np.float32)
+    from .recon import make_thumb_b64, cameras_from_extri
+    extri = []
+    thumbs = []
+    names = []
+    for im in ims:
+        T = im.cam_from_world()
+        E = np.hstack([T.rotation.matrix(), np.asarray(T.translation, dtype=np.float64).reshape(3, 1)])
+        extri.append(E)
+        names.append(im.name)
+        thumbs.append(make_thumb_b64(os.path.join(uimg, im.name)))
+    cameras = cameras_from_extri(np.asarray(extri), names, thumbs) if extri else []
+    elapsed = time.time() - t0
+    say(f"SGBM: {used}/{len(pairs)} pairs gave points, {len(P)} dense points, markers {sorted(mk)}, {elapsed:.1f}s")
+    out = {"points": P, "colors": np.concatenate(cols).astype(np.uint8), "conf": C, "markers": mk, "marker_views": views,
+           "n_images": len(ims), "cameras": cameras, "backend": "colmap", "infer_sec": round(float(elapsed), 2),
+           "peak_gb": 0.0, "stats": {"reproj_px": float(reproj), "pairs": pairs, "pairs_used": used}}
     if segmenter is not None:
         out["visual_labels"] = np.concatenate(visual_labels)
         out["visual_views"] = np.concatenate(visual_views)

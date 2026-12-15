@@ -6,9 +6,45 @@ Backends:
   Any backend returns (points Nx3, colors Nx3 uint8, cameras dict). Marker 3D positions are obtained by
   detecting ArUco corners in each image and triangulating with the VGGT-predicted world points map.
 """
-import glob, os
+import base64, glob, os, time
 import numpy as np
 import cv2
+
+
+def make_thumb_b64(src, max_wh=(144, 100), quality=74):
+    """Return a tiny JPEG data URI for camera-strip previews in the WebGL2 3D viewer."""
+    if isinstance(src, str):
+        bgr = cv2.imread(src, cv2.IMREAD_COLOR)
+        if bgr is None:
+            return ""
+    else:
+        arr = np.asarray(src, dtype=np.uint8)
+        bgr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR) if arr.ndim == 3 else cv2.cvtColor(arr, cv2.COLOR_GRAY2BGR)
+    h, w = bgr.shape[:2]
+    scale = min(max_wh[0] / max(w, 1), max_wh[1] / max(h, 1), 1.0)
+    if scale < 1.0:
+        bgr = cv2.resize(bgr, (max(1, int(round(w * scale))), max(1, int(round(h * scale)))), interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)])
+    return ("data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")) if ok else ""
+
+
+def cameras_from_extri(extri, names, thumbs):
+    """Convert OpenCV world->cam extrinsics (S,3,4) into camera center & basis dicts in world frame."""
+    cams = []
+    for s in range(len(extri)):
+        R_cw = np.asarray(extri[s, :3, :3], dtype=np.float64)
+        t_cw = np.asarray(extri[s, :3, 3], dtype=np.float64)
+        R_wc = R_cw.T
+        pos = -R_wc @ t_cw
+        cams.append({
+            "name": names[s] if s < len(names) else f"view_{s:02d}",
+            "thumb": thumbs[s] if s < len(thumbs) else "",
+            "pos": pos.tolist(),
+            "right": R_wc[:, 0].tolist(),
+            "down": R_wc[:, 1].tolist(),
+            "forward": R_wc[:, 2].tolist(),
+        })
+    return cams
 
 
 def list_images(folder):
@@ -134,6 +170,9 @@ def reconstruct_vggt(folder, max_images=12, conf_pct=0, dict_name="DICT_4X4_50",
         w = int(max_width) // 14 * 14
         h = max(14, int(round(imgs.shape[-2] * w / imgs.shape[-1] / 14)) * 14)
         imgs = F.interpolate(imgs, size=(h, w), mode="bilinear", align_corners=False)
+    t0 = time.time()
+    if device == "cuda":
+        torch.cuda.reset_peak_memory_stats()
     dtype = torch.bfloat16 if (device == "cuda" and torch.cuda.get_device_capability()[0] >= 8) else torch.float16
     with torch.no_grad():
         ctx = torch.autocast("cuda", dtype=dtype) if device == "cuda" else torch.autocast("cpu", enabled=False)
@@ -143,6 +182,17 @@ def reconstruct_vggt(folder, max_images=12, conf_pct=0, dict_name="DICT_4X4_50",
     conf = pred["world_points_conf"].float().squeeze(0).cpu().numpy()
     S, H, W, _ = wp.shape
     rgb = (imgs.permute(0, 2, 3, 1).cpu().numpy() * 255).astype(np.uint8)
+    cameras = []
+    try:
+        from vggt.utils.pose_enc import pose_encoding_to_extri_intri
+        extri, _ = pose_encoding_to_extri_intri(pred["pose_enc"].float(), (H, W))
+        extri_np = extri.squeeze(0).cpu().numpy()
+        thumbs = [make_thumb_b64(rgb[s]) for s in range(S)]
+        cameras = cameras_from_extri(extri_np, [os.path.basename(f) for f in files], thumbs)
+    except Exception:
+        cameras = []
+    infer_sec = time.time() - t0
+    peak_gb = torch.cuda.max_memory_allocated() / 1e9 if device == "cuda" else 0.0
     markers, marker_views = marker_centres_fullres(files, wp, conf, in_hw, dict_name)
     thr = np.percentile(conf, conf_pct)
     m = (conf >= thr) & np.isfinite(wp).all(-1)
@@ -150,7 +200,8 @@ def reconstruct_vggt(folder, max_images=12, conf_pct=0, dict_name="DICT_4X4_50",
     if device == "cuda":
         torch.cuda.empty_cache()
     out = {"points": wp[m], "colors": rgb[m], "conf": conf[m], "markers": markers,
-           "marker_views": marker_views, "n_images": S}
+           "marker_views": marker_views, "n_images": S, "cameras": cameras,
+           "backend": "vggt", "infer_sec": round(float(infer_sec), 2), "peak_gb": round(float(peak_gb), 2)}
     if segmenter is not None:
         # Use the exact RGB grid that was cropped/resized for the point map.
         out.update(_pointmap_labels(segmenter, rgb, m))
@@ -231,7 +282,10 @@ _MODEL = {}
 def _get_model(cls, device):
     import torch
     if "m" not in _MODEL:
-        m = cls.from_pretrained("facebook/VGGT-1B").eval()
+        try:
+            m = cls.from_pretrained("facebook/VGGT-1B", local_files_only=True).eval()
+        except Exception:
+            m = cls.from_pretrained("facebook/VGGT-1B").eval()
         if device == "cuda":
             # Measured on RTX 4060 8 GB: fp32 weights + autocast hung even on 2 images; bf16 aggregator (most of the
             # parameters, heads stay fp32 because they force fp32 inputs) ran 2 images in 1.4 s and peaked at 3.9 GB.

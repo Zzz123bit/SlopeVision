@@ -2,16 +2,17 @@
 
 坡镜智安是面向室内土箱降雨试验的视觉量测原型。它将多时相照片重建为米制三维坡面，用高程差测量冲刷与堆积，并在浏览器中展示冲沟、局部坍塌和测量可信度。启用 SlopeWatch 分割后，报告还会显示各识别区域的面积与冲淤体积。
 
-**[在线演示](https://zzz123bit.github.io/SlopeVision/)** · [本地运行](#本地运行) · [验证进展](#验证进展)
+**[在线演示](https://zzz123bit.github.io/SlopeVision/)** · **[60fps 3D 重建浏览器](https://zzz123bit.github.io/SlopeVision/demo-recon3d.html)** · [本地运行](#本地运行) · [验证进展](#验证进展)
 
-[![两期渲染土箱照片的高程变化图和 SlopeWatch 分割图](docs/images/demo-slopewatch.png)](https://zzz123bit.github.io/SlopeVision/#demos)
+[![坡镜智安 60fps 原生 WebGL2 交互式三维点云重建浏览器](docs/images/demo-recon3d.png)](https://zzz123bit.github.io/SlopeVision/demo-recon3d.html)
 
 ## 在线演示
 
-**<https://zzz123bit.github.io/SlopeVision/>** —— 只有一个入口，报告、方法示意和验证进展都在这一页。
+**<https://zzz123bit.github.io/SlopeVision/>** —— 只有一个入口，60fps 3D 重建浏览器、三维报告、方法示意和验证进展都在这一页。
 
 | 页内位置 | 数据来源 | 可以看到什么 |
 | --- | --- | --- |
+| **60fps 3D 重建浏览器（[demo-recon3d.html](https://zzz123bit.github.io/SlopeVision/demo-recon3d.html)）** | 两期渲染土箱照片（每期 6 张），COLMAP + SGBM 与 VGGT-1B 对比 | 原生 WebGL2 实时渲染 12 万点彩色三维点云；切换 T0/T1/VGGT 场景与时相轮播，GPU 实时切换真实 RGB / 冲淤变化 ΔZ / 坡面高程 / 置信度热力图，实时拖动置信度飞点滤波、点大小与 Z 放大；显示 ArUco 标定框、三维相机视锥与轨迹，点击底部缩略图平滑飞入拍摄机位，支持 WASD/QE 漫游。 |
 | 冲淤分布示意（#erosion） | 标准合成坡面，0–1.5 h | 用同一三维视角并排查看冲沟、局部坍塌候选区和坡脚堆积。 |
 | 标准三维报告（#demos） | 合成降雨场景，4 个时相 | 转动坡面、切换时相、查看冲淤热图与防护分区。末期报告标出 3 条冲沟和 1 处坍塌候选区，估计冲刷体积 2.73 L、最大下切深度 25.6 mm。 |
 | 照片重建报告（#demos） | 同一渲染土箱的两期影像，每期 6 张 | 查看 VGGT 重建保留的影像纹理、标志、三维坡面和配准质量。该样例的重建误差见下方验证结果。 |
@@ -28,7 +29,7 @@
 1. **恢复物理尺度**。在固定边框上布设 8 个已知坐标的 ArUco 标志。逐期重建点云，用标志中心求解相似变换，将各期统一到标志板的物理坐标系，再用截尾 ICP 微调。 [重建](slopevision/recon.py) · [标定与对齐](slopevision/align.py)
 2. **测量多时相变化**。拟合坡面坐标系并生成默认 5 mm 高程网格（DEM），用稳定区约束修正漂移。按稳健噪声阈值筛选高程差，积分得到冲刷和堆积体积。 [高程网格](slopevision/dem.py) · [稳定区配准](slopevision/register.py) · [高程差分析](slopevision/change.py)
 3. **识别坡面特征**。用几何规则提取冲沟和局部坍塌候选。可选的 SlopeWatch 模型将多视角图像分割投影到同一高程网格，按视觉类别统计面积和冲淤量。 [几何特征](slopevision/semantic.py) · [启用照片分割](#slopewatch-照片分割)
-4. **报告变化与可信度**。输出包含三维表面、高程变化、时序曲线和可信度提示的单文件 HTML，并保存配套图表和 `results.json`。 [报告生成](slopevision/viz.py) · [报告版面](docs/images/report_overview.png)
+4. **报告、60fps 3D 浏览与可信度**。输出包含三维表面、高程变化、时序曲线和可信度提示的单文件 `report.html`，并自动生成基于原生 WebGL2 的 `viewer3d.html`（含三维相机视锥、底部照片飞入机位与实时 GPU ΔZ 着色），同时保存配套图表和 `results.json`。 [报告生成](slopevision/viz.py) · [3D 重建浏览器](slopevision/viewer3d.py) · [报告版面](docs/images/report_overview.png)
 
 ![从多期拍摄、标志板标定到冲刷巡检报告的技术框架](docs/images/framework.png)
 
@@ -82,7 +83,11 @@ python -m pip install -r requirements.txt
 python -m uvicorn slopevision.api:app --port 8000
 ```
 
-用浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)。升级后的本地巡检控制台同时集成**三大交互模块**：① **多时相三维冲刷量测样例与实拍目录处理**；② **固定机位高频光流与降雨压力一键消融**（`POST /api/demo/flow` / `POST /api/jobs/flow`）；③ **DCCRP 户外真实边坡 65 点 RTK 盲测对标面板**（`GET /api/benchmarks/dccrp` / `POST /api/jobs/dccrp`）。交互图表库随仓库内置，现场断网可用。
+用浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)。升级后的本地巡检控制台同时集成**四大交互入口**：① **多时相三维冲刷量测样例与实拍目录处理**（`/`）；② **60fps WebGL2 3D 重建浏览器与一键实拍重建**（`/recon`，支持直接选本地照片目录用 VGGT-1B 或 COLMAP+SGBM 重建、交互漫游并下载 `.ply` 与离线 `viewer3d.html`）；③ **固定机位高频光流与降雨压力一键消融**（`POST /api/demo/flow` / `POST /api/jobs/flow`）；④ **DCCRP 户外真实边坡 65 点 RTK 盲测对标面板**（`GET /api/benchmarks/dccrp` / `POST /api/jobs/dccrp`）。交互图表与 WebGL2 引擎全部零外链自包含，现场断网可用。
+
+```bash
+python bench/build_recon_demo.py   # 重新构建 docs/demo-recon3d.html 与 web/recon.html
+```
 
 ![升级后的本地巡检控制台（轨道一多时相量测、轨道二高频光流与 DCCRP 户外 RTK 实测面板）](docs/images/web_ui.png)
 
@@ -133,7 +138,7 @@ python bench/benchmark.py --synth --out bench/runs/synth
    ```bash
    python -m slopevision.cli run --root data/s1 --layout layout.json --backend colmap
    ```
-4. REST API 提供 `POST /api/demo/synthetic`、`POST /api/jobs/folder`（输入 `root`、`layout`、`backend`）、`POST /api/jobs/flow`（固定机位视频/图像序列位移反演）、`GET /api/jobs/{id}`、`GET /api/jobs/{id}/file/report.html`。本地服务启动后可查看 [接口文档](http://127.0.0.1:8000/docs)。
+4. REST API 提供 `POST /api/demo/synthetic`、`POST /api/jobs/folder`（输入 `root`、`layout`、`backend`）、`POST /api/recon/quick`（单目录一键 3D 重建，返回 `scene.json`、`cloud.ply` 与 `viewer3d.html`）、`POST /api/jobs/flow`（固定机位视频/图像序列位移反演）、`GET /api/jobs/{id}`、`GET /api/jobs/{id}/file/report.html` 与 `GET /api/jobs/{id}/file/viewer3d.html`。本地服务启动后可查看 [接口文档](http://127.0.0.1:8000/docs) 或打开 [3D 重建浏览器](http://127.0.0.1:8000/recon)。
 
 ### SlopeWatch 照片分割
 

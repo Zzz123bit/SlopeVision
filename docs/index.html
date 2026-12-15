@@ -34,7 +34,8 @@
           <h1 id="hero-title">边坡冲刷<br><em>三维监测</em></h1>
           <p class="hero-summary">把不同时间拍摄的坡面照片重建到同一物理尺度，量化冲刷深度、面积与体积，在三维报告中回看冲沟、坍塌和堆积的演化。</p>
           <div class="hero-actions">
-            <a class="button button-bright" href="demo-standard.html">打开三维演示 <span aria-hidden="true">↗</span></a>
+            <a class="button button-bright" href="demo-recon3d.html">打开 60fps 3D 重建浏览器 <span aria-hidden="true">↗</span></a>
+            <a class="button button-quiet" href="demo-standard.html">标准三维报告 <span aria-hidden="true">↗</span></a>
             <a class="button button-quiet" href="#validation">查看验证进展 <span aria-hidden="true">↓</span></a>
           </div>
         </div>
@@ -89,6 +90,17 @@
         <p>浏览器可直接打开。三维报告支持旋转坡面、切换时相并查看冲淤变化。</p>
       </div>
       <div class="demo-grid">
+        <article class="demo-card demo-card-featured">
+          <div class="demo-image">
+            <img src="images/demo-recon3d.png" alt="原生 WebGL2 60fps 交互式三维点云重建浏览器，显示土箱坡面、ArUco 标定框、三维相机视锥、拍摄轨迹和底部照片缩略图条" width="1440" height="900" loading="lazy" decoding="async">
+          </div>
+          <div class="demo-content">
+            <p class="sample-type">原生 WebGL2 · 12 万点实时渲染 · COLMAP / VGGT 双后端对比</p>
+            <h3>60fps 三维场景重建浏览器</h3>
+            <p>零外部依赖原生 GPU 点云引擎：同屏一键切换 T0 基准期、T1 冲刷后（COLMAP + SGBM）与 VGGT-1B 普查重建；支持实时 GPU 着色（真实 RGB / 冲淤变化 ΔZ / 坡面高程 / 置信度热力图）、置信度飞点滑块、地形起伏 Z 放大、ArUco 标定框与三维相机视锥轨迹，点击底部拍摄照片即可平滑飞入对应拍摄机位，支持 WASD/QE 自由漫游。</p>
+            <a class="text-link" href="demo-recon3d.html" aria-label="打开 60fps 三维场景重建浏览器">立即进入 3D 重建浏览器 <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
         <article class="demo-card">
           <div class="demo-image">
             <img src="images/demo-standard.png" alt="四期合成坡面的彩色三维点云" width="760" height="329" loading="lazy" decoding="async">
@@ -330,7 +342,8 @@ python -m uvicorn slopevision.api:app --port 8000</code></pre>
         <p class="run-hint">
           打开 <b>http://127.0.0.1:8000</b>，点「浏览…」选择会话目录，页面会先列出每个时相的照片数与时相时刻；
           也可以直接用 <code>?root=&lt;目录&gt;</code> 带路径打开。合成样例不需要 GPU，照片重建可选 VGGT（需 GPU）或 COLMAP + SGBM（纯 CPU）。
-          另有一个实时监测看板：<b>http://127.0.0.1:8000/live</b>，用同一套 DEM 与差分数据演示三维坡面演化、相机帧、变化云图与速率预警。
+          同时内置 <b>60fps 3D 重建浏览器</b>（<code>http://127.0.0.1:8000/recon</code>，支持本地任意照片目录一键 3D 重建、飞入机位漫游并导出 <code>.ply</code> / 离线 <code>viewer3d.html</code>）与
+          <b>实时监测看板</b>（<code>http://127.0.0.1:8000/live</code> 及 <code>/live?src=dccrp</code> 户外 RTK 实测模式）。
         </p>
       </div>
     </section>
