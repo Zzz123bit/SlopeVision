@@ -25,6 +25,7 @@ def main():
         cfg["segmentation_model"] = a.segmentation_model
     kw = ({"max_images": a.max_images, "conf_pct": a.conf_pct} if a.backend in ("vggt", "omega")
           else {"log": print} if a.backend == "colmap" else {})
+    kw = service.recon_kwargs_from_cfg(cfg, a.backend, kw)
     eps = service.epochs_from_source(a.root, a.backend, cfg.get("segmentation_model"), **kw)
     out = a.out or os.path.join(service.WORK, "cli_run")
     res = pipeline.run(eps, cfg, out, print)

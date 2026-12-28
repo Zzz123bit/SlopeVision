@@ -1,0 +1,59 @@
+{
+  "description": "Real indoor laboratory sand-bank erosion flume (Cryolab Ex61, Lotsari et al., Water Resources Research, Zenodo 13364645, CC BY 4.0). Multi-view Canon EOS 600D photos before (T0_0h) and after 32m56s channel erosion (T1_0.55h), calibrated to verbatim physical 3D Metashape circular marker coordinates.",
+  "units": "m",
+  "markers": {
+    "1": [
+      0.067,
+      0.483,
+      0.0
+    ],
+    "2": [
+      0.042,
+      0.614,
+      0.0
+    ],
+    "3": [
+      0.065,
+      0.78,
+      0.0
+    ],
+    "4": [
+      0.424,
+      0.64,
+      0.0
+    ],
+    "5": [
+      0.311,
+      0.759,
+      0.044
+    ],
+    "6": [
+      0.214,
+      0.479,
+      0.02
+    ]
+  },
+  "config": {
+    "marker_dict": "METASHAPE_CIRCULAR",
+    "marker_size": 0.04,
+    "crop_xy": [0.02, 0.45, 0.44, 0.82],
+    "board_yaw_deg": 42.0,
+    "roi": [-0.43, -0.11, 0.48, 0.635],
+    "roi_from_markers": false,
+    "stable_boxes": [[0.04, 0.96, 0.02, 0.34]],
+    "cell": 0.003,
+    "min_pts": 3,
+    "plane_gate": 0.018,
+    "z_gate": 0.08,
+    "min_thr": 0.003,
+    "icp_refine": true,
+    "register_mode": "stable",
+    "remove_global_offset": false,
+    "colmap_tri_min": 3.0,
+    "colmap_tri_max": 36.0,
+    "colmap_min_overlap": 0.18,
+    "colmap_max_pairs_per_view": 7,
+    "colmap_max_pairs": 52,
+    "colmap_block": 7
+  }
+}

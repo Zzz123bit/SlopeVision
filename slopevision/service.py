@@ -108,34 +108,57 @@ def synthetic_job(n_epochs=4, cell=0.005, max_stage=1.0, drift_mm=None, marker_n
 # ---------------------------------------------------------------- demo examples shown on the web page
 ROOT_DIR = os.path.dirname(WORK)
 EX_PHOTOS = os.path.join(ROOT_DIR, "examples", "rendered_close")
+EX_CRYOLAB = os.path.join(ROOT_DIR, "examples", "real_soilbox_cryolab")
+EX_WALNUT_RUN1 = os.path.join(ROOT_DIR, "examples", "real_erosion_walnut", "run1_steep")
+EX_WALNUT_RUN3 = os.path.join(ROOT_DIR, "examples", "real_erosion_walnut", "run3_gentle")
 
 EXAMPLES = [
-    {"id": "standard", "kind": "synthetic", "title": "标准降雨冲刷过程",
+    {"id": "real_soilbox_vggt", "kind": "photos", "title": "实拍土槽 · VGGT-1B 重建",
+     "desc": "用 Cryolab 土槽冲刷前后各 12 张 Canon 实拍照片，重建两期坡面。",
+     "shows": "切换纹理网格、点云与高程，查看两期形态。体积请用 COLMAP 校核。", "eta": "约 20 秒，真实照片",
+     "root": EX_CRYOLAB, "backend": "vggt", "kw": {"max_images": 12, "conf_pct": 0},
+     "truth_note": "Cryolab Ex61 真实实拍：VGGT 适合快速三维普查，精密体积量测请切 COLMAP+SGBM"},
+    {"id": "real_soilbox_colmap", "kind": "photos", "title": "实拍土槽 · COLMAP 量测",
+     "desc": "英国赫尔大学 Cryolab 真实室内冲刷土槽（Canon EOS 600D 多视图实拍，每期 23 张，CC BY 4.0），6 枚环形编码标志米制标定，0 → 0.55 h 真实沙坡冲刷坍塌。",
+     "shows": "比较两期共同覆盖区的冲刷和堆积。文献的 356 cm³ 覆盖全坡。", "eta": "约 45 秒，真实照片",
+     "root": EX_CRYOLAB, "backend": "colmap", "kw": {},
+     "truth_note": "Cryolab Ex61 发表 Metashape 基准：冲刷体积 356 cm³ (0.356 L)，控制点 RMSE 1.51 / 1.46 mm"},
+    {"id": "real_erosion_steep", "kind": "real", "title": "真实降雨冲刷：USDA 20% 陡坡（4 期实测）",
+     "desc": "USDA-ARS Walnut Gulch 真实室内人工降雨土箱（2.0 × 6.1 m 砾质砂壤土，CC BY 4.0），4 期 5 mm TLS 扫描（0 → 1.57 → 4.03 → 9.27 h），累计降雨 1414 mm。",
+     "shows": "真实土面 4D 冲刷演化、最大下切 44.1 mm、DoD 净流失对标出口实测 249 kg 集沙", "eta": "约 10 秒，真实数据",
+     "root": EX_WALNUT_RUN1, "backend": "npz", "kw": {},
+     "truth_note": "USDA 出口实测累计泥沙流失：94 → 171 → 249 kg（全 6 组 22 期 DoD 相关 r = 0.967）"},
+    {"id": "real_erosion_gentle", "kind": "real", "title": "真实缓坡轻度冲刷：USDA 5% 缓坡（5 期实测）",
+     "desc": "同套 USDA Walnut Gulch 试验的 5% 缓坡对照组（Run 3，5 期扫描 0 → 14.93 h），首期仅流失 38 kg，可与 20% 陡坡直接对比坡度影响。",
+     "shows": "缓坡渐进冲刷与坡脚堆积特征，对比陡坡与缓坡产沙差异", "eta": "约 12 秒，真实数据",
+     "root": EX_WALNUT_RUN3, "backend": "npz", "kw": {},
+     "truth_note": "USDA 出口实测累计泥沙流失：38 → 79 → 108 → 133 kg"},
+    {"id": "photos_colmap", "kind": "photos", "title": "解析真值照片基准：COLMAP + SGBM",
+     "desc": "带 1 mm 已知解析真值的渲染土箱照片（每期 6 张），用于严格核验冲刷体积偏差（−5.6%）与 18 测点深度 RMSE（1.63 mm）。",
+     "shows": "全坡面覆盖，严格对标解析真值的定量精度检验", "eta": "约 15 秒",
+     "root": EX_PHOTOS, "backend": "colmap", "kw": {},
+     "truth_note": "真值：整块土面冲刷 0.148 L，坍塌最深 20 mm"},
+    {"id": "photos_vggt", "kind": "photos", "title": "解析真值照片基准：VGGT-1B",
+     "desc": "同一组渲染基准照片，展示 VGGT-1B 快速三维重建与凹陷压浅局限（体积 −91.3%）。",
+     "shows": "从照片到报告的完整流程与 VGGT/COLMAP 精度对照", "eta": "约 30 秒",
+     "root": EX_PHOTOS, "backend": "vggt", "kw": {"conf_pct": 0},
+     "truth_note": "真值：整块土面冲刷 0.148 L，坍塌最深 20 mm"},
+    {"id": "standard", "kind": "synthetic", "title": "标准合成降雨冲刷（解析真值）",
      "desc": "4 个时相（0 / 0.5 / 1 / 1.5 h），冲刷逐步加剧，出现 3 条冲沟和 1 处局部坍塌。左半坡为裸土对照区，右半坡为覆盖防护区。",
-     "shows": "4D 演化曲线、冲沟长宽、坍塌识别、防护减蚀效果", "eta": "约 15 秒，无需照片和 GPU",
+     "shows": "4D 演化曲线、冲沟长宽、坍塌识别、防护减蚀效果", "eta": "约 15 秒",
      "params": {"n_epochs": 4}},
     {"id": "light", "kind": "synthetic", "title": "小雨轻微冲刷",
      "desc": "3 个时相，冲刷强度只有标准样例的 30%，变化浅、范围小。",
-     "shows": "低风险判定、噪声阈值以下的变化不报告", "eta": "约 10 秒，无需照片和 GPU",
+     "shows": "低风险判定、噪声阈值以下的变化不报告", "eta": "约 10 秒",
      "params": {"n_epochs": 3, "max_stage": 0.3}},
     {"id": "drift", "kind": "synthetic", "title": "重建漂移与稳定区配准",
      "desc": "每期重建叠加了不同的平滑变形（±8 mm），模拟低成本重建的系统误差，再用稳定区约束的非刚性配准修正。",
-     "shows": "多时相配准：查看报告里的配准前后误差", "eta": "约 10 秒，无需照片和 GPU",
+     "shows": "多时相配准：查看报告里的配准前后误差", "eta": "约 10 秒",
      "params": {"n_epochs": 3, "drift_mm": [0, 8, -6], "register_mode": "nonrigid"}},
     {"id": "unreliable", "kind": "synthetic", "title": "标定失败：测量不可信",
      "desc": "标志点位置被加入约 10 mm 的随机误差（如标志移动、量错坐标），冲刷本身很轻。",
-     "shows": "可信度检查：系统不会给出“低风险”结论，而是提示测量不可信", "eta": "约 10 秒，无需照片和 GPU",
+     "shows": "可信度检查：系统不会给出“低风险”结论，而是提示测量不可信", "eta": "约 10 秒",
      "params": {"n_epochs": 2, "max_stage": 0.3, "marker_noise_mm": 10}},
-    {"id": "photos_vggt", "kind": "photos", "title": "照片输入：VGGT 重建",
-     "desc": "渲染的土箱照片（每期 6 张，相机 0.8 m），第二期出现 1 条冲沟、1 处 20 mm 深的坍塌和 1 处堆积。全流程从照片开始。",
-     "shows": "从照片到报告的完整流程；VGGT 会把凹陷测浅（已知局限）", "eta": "约 1 分钟，需要 GPU",
-     "root": EX_PHOTOS, "backend": "vggt", "kw": {"conf_pct": 0},
-     "truth_note": "真值：整块土面冲刷 0.148 L，坍塌最深 20 mm"},
-    {"id": "photos_colmap", "kind": "photos", "title": "照片输入：COLMAP + SGBM 重建",
-     "desc": "同一组渲染照片，改用传统摄影测量：COLMAP 求相机位姿，改进型宽画幅立体校正 + SGBM 做稠密匹配。",
-     "shows": "纯 CPU 全坡面覆盖，毫米级深度精度与完整冲沟/坍塌识别", "eta": "约 15 秒，仅用 CPU",
-     "root": EX_PHOTOS, "backend": "colmap", "kw": {},
-     "truth_note": "真值：整块土面冲刷 0.148 L，坍塌最深 20 mm"},
 ]
 
 
@@ -155,7 +178,11 @@ def list_examples():
         item = {k: ex[k] for k in ("id", "kind", "title", "desc", "shows", "eta")}
         item["truth_note"] = ex.get("truth_note")
         item["available"], item["why"] = True, None
-        if ex["kind"] == "photos":
+        if ex["kind"] == "real":
+            npz_cnt = len([f for f in os.listdir(ex["root"]) if f.endswith(".npz")]) if os.path.isdir(ex["root"]) else 0
+            if npz_cnt < 2 or not os.path.isfile(os.path.join(ex["root"], "layout.json")):
+                item["available"], item["why"] = False, f"实测样例缺失：{ex['root']}"
+        elif ex["kind"] == "photos":
             photos = _photo_list(ex["root"])
             item["photos"] = {ep: fs[:3] for ep, fs in photos.items()}
             if len(photos) < 2 or not os.path.isfile(os.path.join(ex["root"], "layout.json")):
@@ -165,7 +192,7 @@ def list_examples():
                     import torch
                     from vggt.models.vggt import VGGT  # noqa
                     if not torch.cuda.is_available():
-                        item["available"], item["why"] = False, "没有可用的 GPU"
+                        item["available"], item["why"] = False, "VGGT 暂不可用"
                 except Exception:
                     item["available"], item["why"] = False, "VGGT 未安装"
             elif ex["backend"] == "colmap":
@@ -198,6 +225,30 @@ def run_example(eid):
     return job
 
 
+def recon_kwargs_from_cfg(cfg, backend, base_kw=None):
+    """Forward marker dictionary, physical marker layout and optional COLMAP stereo tuning from layout.json."""
+    out = dict(base_kw or {})
+    if backend == "npz":
+        return out
+    dict_name = cfg.get("marker_dict")
+    if dict_name and "dict_name" not in out:
+        out["dict_name"] = dict_name
+    if dict_name == "METASHAPE_CIRCULAR" and cfg.get("markers") and "layout_markers" not in out:
+        out["layout_markers"] = cfg["markers"]
+    if backend == "colmap":
+        for ck, rk in (
+            ("colmap_tri_min", "tri_min"),
+            ("colmap_tri_max", "tri_max"),
+            ("colmap_min_overlap", "min_overlap"),
+            ("colmap_max_pairs_per_view", "max_pairs_per_view"),
+            ("colmap_max_pairs", "max_pairs"),
+            ("colmap_block", "block"),
+        ):
+            if cfg.get(ck) is not None and rk not in out:
+                out[rk] = cfg[ck]
+    return out
+
+
 def folder_job(root, layout_path, backend="colmap", user_cfg=None, kind="folder", **kw):
     job = new_job(kind)
 
@@ -205,9 +256,12 @@ def folder_job(root, layout_path, backend="colmap", user_cfg=None, kind="folder"
         layout = load_layout(layout_path)
         cfg = {"markers": layout["markers"], **layout.get("config", {}), **(user_cfg or {})}
         say(f"reconstructing epochs under {root} with {backend}")
+        rkw = recon_kwargs_from_cfg(cfg, backend, kw)
         if backend == "colmap":
-            kw["log"] = say
-        eps = epochs_from_source(root, backend, cfg.get("segmentation_model"), **kw)
+            rkw["log"] = say
+        if backend == "vggt":
+            rkw["return_views"] = True
+        eps = epochs_from_source(root, backend, cfg.get("segmentation_model"), **rkw)
         return pipeline.run(eps, cfg, job["out_dir"], say)
     start_job(job, fn)
     return job
@@ -331,7 +385,8 @@ def dccrp_job(dccrp_root=None):
     return job
 
 
-def quick_recon_job(folder, backend="vggt", max_images=12, conf_pct=30, layout_path=None, max_width=392):
+def quick_recon_job(folder, backend="vggt", max_images=12, conf_pct=30, layout_path=None, max_width=518,
+                    staging=None):
     """Single-folder fast 3D reconstruction emitting cloud.ply, scene.json and standalone viewer3d.html."""
     from . import align, dem, viewer3d
 
@@ -339,12 +394,18 @@ def quick_recon_job(folder, backend="vggt", max_images=12, conf_pct=30, layout_p
 
     def fn(say):
         os.makedirs(job["out_dir"], exist_ok=True)
-        say(f"reconstructing {folder} with {backend} (max_images={max_images})")
+        say(f"正在读取照片，使用 {backend.upper()} 重建")
         kw = {}
         if backend == "vggt":
-            kw = {"max_images": max_images, "conf_pct": 0, "max_width": max_width}
+            kw = {"max_images": max_images, "conf_pct": 0, "max_width": max_width, "return_views": True}
         elif backend == "colmap":
             kw = {"log": say}
+            if staging is not None:
+                kw["work_dir"] = os.path.join(staging.name, "sfm")
+        if layout_path and os.path.isfile(layout_path):
+            lay_pre = load_layout(layout_path)
+            cfg_pre = {"markers": lay_pre["markers"], **lay_pre.get("config", {})}
+            kw = recon_kwargs_from_cfg(cfg_pre, backend, kw)
         rec = recon.reconstruct(folder, backend=backend, **kw)
         pts = np.asarray(rec["points"], dtype=np.float32)
         rgb = np.asarray(rec["colors"], dtype=np.uint8)
@@ -353,15 +414,14 @@ def quick_recon_job(folder, backend="vggt", max_images=12, conf_pct=30, layout_p
 
         markers_out = []
         roi_box = None
+        keep = None
         metric_units = False
         metrics = [
             {"k": "照片张数", "v": f"{rec.get('n_images', len(cams))} 张"},
-            {"k": "重建后端", "v": backend.upper()},
+            {"k": "重建方式", "v": backend.upper()},
         ]
         if rec.get("infer_sec") is not None:
             metrics.append({"k": "重建耗时", "v": f"{rec['infer_sec']:.2f} s"})
-        if rec.get("peak_gb"):
-            metrics.append({"k": "峰值显存", "v": f"{rec['peak_gb']:.2f} GB"})
 
         if layout_path and os.path.isfile(layout_path) and rec.get("markers"):
             say(f"aligning to ArUco metric layout: {layout_path}")
@@ -396,7 +456,7 @@ def quick_recon_job(folder, backend="vggt", max_images=12, conf_pct=30, layout_p
             metric_units = True
             metrics.append({"k": "标定残差", "v": f"{ainfo['rmse_mm']:.2f} mm"})
         else:
-            say("auto-uprighting scene from camera up vectors (markerless mode)")
+            say("依据拍摄方向调整视角，保留相对尺度")
             pts_disp, cams_disp = viewer3d.align_free_scene_upright(pts, cams)
 
         # Save filtered PLY + WebGL2 scene JSON + standalone offline viewer3d.html
@@ -407,8 +467,10 @@ def quick_recon_job(folder, backend="vggt", max_images=12, conf_pct=30, layout_p
         else:
             viewer3d.write_ply_rgb(ply_path, pts_disp, rgb)
 
-        label = f"{os.path.basename(os.path.abspath(folder))} ({backend.upper()})"
+        name = "多视图照片" if staging is not None else os.path.basename(os.path.abspath(folder))
+        label = f"{name} ({backend.upper()})"
         subtitle = f"{len(cams_disp)} 张照片 · {backend.upper()}" + (f" · {rec['infer_sec']:.2f}s" if rec.get("infer_sec") else "")
+        subtitle += " · 已标定" if metric_units else " · 相对尺度，无法量测实际长度或体积"
         scene = viewer3d.pack_scene(
             scene_id=f"quick_{job['id']}",
             label=label,
@@ -418,12 +480,21 @@ def quick_recon_job(folder, backend="vggt", max_images=12, conf_pct=30, layout_p
             cameras=cams_disp,
             markers=markers_out,
             roi_box=roi_box,
+            z_gate=cfg["z_gate"] if metric_units else None,
             metrics=metrics,
             subtitle=subtitle,
             init_conf_pct=int(conf_pct) if backend == "vggt" else 0,
             max_points=320000,
             metric_units=metric_units,
         )
+        if rec.get("views"):
+            from .surface import build_surface
+            say("正在融合多视图表面和原图纹理")
+            surface = build_surface(rec["views"], pts_disp, keep)
+            if surface:
+                scene["surface"] = surface
+            else:
+                say("缺少连续的主坡面，仅展示点云")
         with open(os.path.join(job["out_dir"], "scene.json"), "w", encoding="utf-8") as f:
             json.dump(scene, f, ensure_ascii=False)
         html = viewer3d.render_viewer_html([scene], title=f"SlopeVision 3D 重建 · {label}", server_mode=False)
@@ -431,6 +502,15 @@ def quick_recon_job(folder, backend="vggt", max_images=12, conf_pct=30, layout_p
             f.write(html)
         say(f"done: {scene['count']:,} points, {len(cams_disp)} cameras -> viewer3d.html & cloud.ply")
         return {"kind": "quick_recon", "label": label, "n_points": scene["count"], "n_cameras": len(cams_disp),
+                "metric_units": metric_units, "has_surface": "surface" in scene, "backend": backend,
                 "scene_json": "scene.json", "viewer3d_html": "viewer3d.html", "ply": "cloud.ply"}
-    start_job(job, fn)
+
+    def run_and_clean(say):
+        try:
+            return fn(say)
+        finally:
+            if staging is not None:
+                staging.cleanup()
+
+    start_job(job, run_and_clean)
     return job

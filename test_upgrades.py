@@ -5,7 +5,7 @@ import unittest
 import cv2
 import numpy as np
 
-from slopevision import align, change, config, dem, flow, recon_colmap, register, stereo, viewer3d
+from slopevision import align, change, config, dem, flow, recon, recon_colmap, register, stereo, viewer3d
 
 
 class UpgradeRegressionTest(unittest.TestCase):
@@ -102,6 +102,30 @@ class UpgradeRegressionTest(unittest.TestCase):
         outside = (xx - 90) ** 2 + (yy - 90) ** 2 >= 40 ** 2
         self.assertLess(float(valid[inside].mean()), 0.25)
         self.assertGreater(float(valid[outside].mean()), 0.85)
+
+    def test_fb_holes_preserve_moving_region_and_confidence(self):
+        field = np.zeros((100, 100, 2), np.float32)
+        field[35:65, 40:60] = (-12, 16)
+        valid = np.ones(field.shape[:2], bool)
+        valid[40:60, 46:54] = False
+        original = valid.copy()
+        field[~valid] = (200, -300)
+        filled = flow._complete_flow(field, valid)
+        np.testing.assert_array_equal(valid, original)
+        np.testing.assert_array_equal(filled[valid], field[valid])
+        np.testing.assert_allclose(filled[50, 50], (-12, 16))
+        self.assertEqual(np.percentile(np.linalg.norm(field[valid], axis=1), 95), 0)
+        self.assertGreater(np.percentile(np.linalg.norm(filled, axis=2), 95), 15)
+
+    def test_fb_completion_does_not_propagate_across_large_occlusions(self):
+        field = np.full((48, 48, 2), 10, np.float32)
+        valid = np.ones(field.shape[:2], bool)
+        valid[8:40, 8:40] = False
+        valid[24, 24] = True
+        filled = flow._complete_flow(field, valid)
+        np.testing.assert_array_equal(filled[24, 23], [0, 0])
+        np.testing.assert_array_equal(flow._complete_flow(field, ~np.ones_like(valid)), 0)
+        np.testing.assert_array_equal(flow._complete_flow(field, np.ones_like(valid)), field)
 
     def test_monocular_terrain_projector_and_stereo_epipolar_ba(self):
         rng = np.random.default_rng(21)
@@ -200,6 +224,48 @@ class UpgradeRegressionTest(unittest.TestCase):
         self.assertIn("aDz", html)
         self.assertIn("T1 Test", html)
         self.assertIn("/api/recon/quick", html)
+
+    def test_circular_target_detector_and_unlabeled_matching(self):
+        import os, tempfile
+        # Render a synthetic Metashape-style circular coded target (dark dot + bright gap + segmented ring)
+        img = np.full((320, 320, 3), 235, dtype=np.uint8)
+        ctr = (160, 160)
+        cv2.circle(img, ctr, 24, (20, 20, 20), -1)
+        for deg in range(0, 360, 60):
+            cv2.ellipse(img, ctr, (60, 60), 0, deg, deg + 30, (25, 25, 25), 14)
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
+            tmp_path = tf.name
+        try:
+            cv2.imwrite(tmp_path, img)
+            blobs = recon.detect_circular_blobs(tmp_path)
+        finally:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+        self.assertEqual(len(blobs), 1)
+        self.assertLess(float(np.hypot(blobs[0][0] - 160.0, blobs[0][1] - 160.0)), 1.5)
+
+        # Verify scale-invariant 3D layout matching recovers physical IDs despite an extra decoy point
+        layout = {
+            "1": [0.067, 0.483, 0.0],
+            "2": [0.042, 0.614, 0.0],
+            "3": [0.065, 0.780, 0.0],
+            "4": [0.424, 0.640, 0.0],
+            "5": [0.311, 0.759, 0.044],
+            "6": [0.214, 0.479, 0.020],
+        }
+        ang = np.deg2rad(52.0)
+        R = np.array([[np.cos(ang), -np.sin(ang), 0.0], [np.sin(ang), np.cos(ang), 0.0], [0.0, 0.0, 1.0]])
+        s_true, t_true = 18.5, np.array([-3.0, 2.5, 6.0])
+        ids = ["1", "2", "4", "5", "6"]
+        pts_sfm = np.vstack([
+            align.apply_sim(np.array([layout[k] for k in ids]), s_true, R, t_true),
+            np.array([[1.2, 4.4, 7.1]]),  # decoy rail bolt
+        ])
+        cams_sfm = align.apply_sim(np.array([[0.2, 0.6, 0.45], [0.3, 0.5, 0.50]]), s_true, R, t_true)
+        mk, vw = recon.match_unlabeled_targets(pts_sfm, layout, weights=[6, 5, 7, 4, 9, 3], cam_centers=cams_sfm)
+        self.assertEqual(set(mk.keys()), set(ids))
+        for k in ids:
+            self.assertEqual(vw[k], [6, 5, 7, 4, 9][ids.index(k)])
 
 
 if __name__ == "__main__":

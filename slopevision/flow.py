@@ -222,6 +222,20 @@ def calc_flow_fb(dis, ref_gray, cur_gray, fb_max_px=1.5, min_grad=5.0):
     return f12, valid
 
 
+def _complete_flow(field, valid):
+    """Interpolate small FB holes from measured vectors only, without changing confidence."""
+    if valid.all():
+        return field
+    measured = np.where(valid[..., None], field, 0.0)
+    window = (15, 15)
+    support = cv2.boxFilter(valid.astype(np.float32), -1, window, normalize=False,
+                            borderType=cv2.BORDER_CONSTANT)
+    total = cv2.boxFilter(measured, -1, window, normalize=False, borderType=cv2.BORDER_CONSTANT)
+    fill = ~valid & (support >= 8)
+    measured[fill] = total[fill] / support[fill, None]
+    return measured
+
+
 def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=None,
            warning=None, progress=True, out_fields=64, photometric="znorm", fb_max_px=1.5):
     """Invert displacement from a fixed-camera sequence.
@@ -273,7 +287,7 @@ def invert(frames, markers, fps=10.0, mm_per_px=1.0, margin_mm=0.0, dict_name=No
             roi = _roi_mask(gray.shape, max(2, int(0.04 * min(gray.shape))))
         flow_px, valid = calc_flow_fb(dis, ref_ortho, cur, fb_max_px=fb_max_px)
         valid_ratio = float(valid[roi].mean())
-        U = np.where(valid[..., None], flow_px * mm_per_px, 0.0)
+        U = _complete_flow(flow_px, valid) * mm_per_px
         mag = np.hypot(U[..., 0], U[..., 1])
         vals = mag[roi]
         step = max(1, gray.shape[0] // out_fields)

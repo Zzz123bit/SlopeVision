@@ -168,6 +168,9 @@ def assess_confidence(cmp, align0, align1, reg1, cfg):
     n = min(align0.get("n_markers", 0), align1.get("n_markers", 0))
     if n < 4:
         warn.append(f"only {n} markers used for scale/alignment (need >= 4 for a redundant fit)")
+    if any(a.get("repeated_markers", 3) < 3 for a in (align0, align1)):
+        warn.append("Fewer than three circular targets were seen in multiple views. "
+                    "Use the model for preview and verify the measurement independently.")
     cov = cmp["common_coverage_pct"]
     if cov < 70:
         warn.append(f"DEM overlap only {cov:.0f}% of the analysis grid (holes, occlusion or too few photos)")

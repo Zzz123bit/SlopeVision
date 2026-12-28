@@ -1,7 +1,8 @@
 """REST API + demo web UI.   Run:  python -m uvicorn slopevision.api:app --port 8000"""
 import os
+import tempfile
 from typing import Optional
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, File, Form, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 from . import service
@@ -43,7 +44,7 @@ class QuickReconReq(BaseModel):
     max_images: int = 12
     conf_pct: int = 30
     layout: Optional[str] = None
-    max_width: int = 392
+    max_width: int = 518
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -119,9 +120,9 @@ def asset(name: str):
 def health():
     try:
         import torch
-        gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+        gpu = bool(torch.cuda.is_available())
     except Exception:
-        gpu = None
+        gpu = False
     try:
         # the cloned ./vggt repo folder is importable as an empty namespace package, so test a real submodule
         from vggt.models.vggt import VGGT  # noqa
@@ -311,6 +312,50 @@ def run_dccrp_job(root: Optional[str] = None):
     return _brief(service.dccrp_job(raw_dir))
 
 
+@app.post("/api/recon/photos")
+def upload_photos(files: list[UploadFile] = File(...), backend: str = Form("vggt")):
+    """Reconstruct one local selection. Never use a client filename as a path."""
+    from PIL import Image
+    from .photos import PHOTO_EXTENSIONS
+
+    if backend not in ("vggt", "colmap"):
+        raise HTTPException(400, "请选择 VGGT 或 COLMAP")
+    if not 3 <= len(files) <= 24:
+        raise HTTPException(400, "请选择 3–24 张有重叠的照片")
+    os.makedirs(service.WORK, exist_ok=True)
+    staging = tempfile.TemporaryDirectory(prefix="upload-", dir=service.WORK)
+    try:
+        folder = os.path.join(staging.name, "photos")
+        os.mkdir(folder)
+        total = 0
+        for i, upload in enumerate(files, 1):
+            ext = os.path.splitext(upload.filename or "")[1].lower()
+            if ext not in PHOTO_EXTENSIONS:
+                raise HTTPException(400, f"第 {i} 张请转为 JPEG 或 PNG")
+            # Enforce limits on actual bytes even when file sizes are unavailable.
+            path = os.path.join(folder, f"view_{i:02d}{ext}")
+            size = 0
+            with open(path, "xb") as out:
+                while chunk := upload.file.read(1024 * 1024):
+                    size += len(chunk)
+                    total += len(chunk)
+                    if size > 20 * 1024**2 or total > 120 * 1024**2:
+                        raise HTTPException(413, "每张照片限 20 MiB，合计限 120 MiB")
+                    out.write(chunk)
+            try:
+                with Image.open(path, formats=["JPEG", "PNG"]) as photo:
+                    if photo.width * photo.height > 64_000_000 or getattr(photo, "is_animated", False):
+                        raise HTTPException(400, f"第 {i} 张请使用不超过 6400 万像素的静态照片")
+                    photo.load()
+            except (OSError, ValueError, Image.DecompressionBombError) as exc:
+                raise HTTPException(400, f"第 {i} 张无法解码，请检查原图或转成 JPEG") from exc
+        job = service.quick_recon_job(folder, backend=backend, staging=staging)
+    except Exception:
+        staging.cleanup()
+        raise
+    return _brief(job)
+
+
 @app.post("/api/recon/quick")
 def run_quick_recon(req: QuickReconReq):
     folder = os.path.abspath(req.folder.strip())
@@ -324,7 +369,7 @@ def run_quick_recon(req: QuickReconReq):
         lay = cand if os.path.isfile(cand) else os.path.abspath(lay)
     return _brief(service.quick_recon_job(
         folder, backend=req.backend, max_images=max(3, min(int(req.max_images), 24)),
-        conf_pct=max(0, min(int(req.conf_pct), 90)), layout_path=lay, max_width=int(req.max_width),
+        conf_pct=max(0, min(int(req.conf_pct), 90)), layout_path=lay, max_width=max(196, min(req.max_width, 518)),
     ))
 
 

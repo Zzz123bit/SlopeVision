@@ -1,0 +1,77 @@
+{
+  "dataset": "Cryolab Ex61 (HQ_M3.7_To-0.1_Ta1.1_Tw4.4, Zenodo 13364645, CC BY 4.0)",
+  "published_metashape_erosion_cm3": 356.0,
+  "published_metashape_rmse_mm": [
+    1.51,
+    1.46
+  ],
+  "epochs": [
+    {
+      "name": "T0_0h",
+      "time_h": 0.0,
+      "align": {
+        "n_markers": 4,
+        "scale": 0.04457014171285087,
+        "rmse_mm": 1.5202480706683352,
+        "max_mm": 2.150487333723422,
+        "method": "markers"
+      },
+      "registration": {},
+      "dem_coverage_pct": 99.28109273903667
+    },
+    {
+      "name": "T1_0.55h",
+      "time_h": 0.55,
+      "align": {
+        "n_markers": 4,
+        "scale": 0.038322002267762084,
+        "rmse_mm": 0.9275392235775863,
+        "max_mm": 1.3655341760587885,
+        "method": "markers",
+        "icp_rmse_mm": 1.5216362294813301,
+        "icp_shift_mm": 2.886650377521397
+      },
+      "registration": {
+        "mode": "stable",
+        "rms_before_mm": 12.538182867812836,
+        "stable_fraction": 0.283230713509598,
+        "degree": 1,
+        "correction_range_mm": 4.736842088806291,
+        "stable_rms_after_mm": 3.6381908982440354,
+        "rms_after_mm": 11.569158398662513
+      },
+      "dem_coverage_pct": 99.2451473759885
+    }
+  ],
+  "interval": {
+    "from": "T0_0h",
+    "to": "T1_0.55h",
+    "dt_h": 0.55,
+    "erosion_vol_L": 0.29985722008023397,
+    "erosion_vol_unc_L": 0.0022830457806067676,
+    "deposition_vol_L": 0.03999114247070506,
+    "net_loss_L": 0.2598660776095289,
+    "mean_depth_mm": 14.600117834269842,
+    "max_depth_mm": 44.9115851386622,
+    "noise_mm": 1.198393226698331,
+    "thr_mm": 3.595179680094993,
+    "common_coverage_pct": 99.2451473759885,
+    "valid_area_m2": 0.049698,
+    "n_gullies": 1,
+    "n_collapses": 0,
+    "risk": "HIGH",
+    "confidence": {
+      "level": "OK",
+      "warnings": [],
+      "trusted_floor_mm": 3.595179680094993
+    }
+  },
+  "reproj_px": [
+    0.450685956099466,
+    0.5986471256850174
+  ],
+  "n_images": [
+    23,
+    23
+  ]
+}

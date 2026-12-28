@@ -51,11 +51,24 @@ def auto_roi(Ps, cfg):
 
 def setup_frame(P_board, cfg):
     """Fit slope frame + ROI on the baseline cloud (board frame). Re-origin so ROI starts at (0,0)."""
-    c, n = fit_plane_ransac(P_board, cfg["plane_gate"])
-    frame = build_frame(c, n)
+    if cfg.get("board_yaw_deg") is not None:
+        ang = np.deg2rad(float(cfg["board_yaw_deg"]))
+        y_ax = np.array([np.cos(ang), np.sin(ang), 0.0], dtype=float)
+        z_ax = np.array([0.0, 0.0, 1.0], dtype=float)
+        x_ax = np.cross(y_ax, z_ax)
+        frame = {"origin": np.zeros(3, dtype=float), "R": np.stack([x_ax, y_ax, z_ax], axis=1)}
+    else:
+        c, n = fit_plane_ransac(P_board, cfg["plane_gate"])
+        frame = build_frame(c, n)
     Ps = to_slope(P_board, frame)
     if cfg["roi"]:
         roi = cfg["roi"]
+    elif cfg.get("roi_board"):
+        bx0, bx1, by0, by1 = cfg["roi_board"]
+        z0 = float(np.median(P_board[:, 2]))
+        corners = np.array([[bx0, by0, z0], [bx1, by0, z0], [bx1, by1, z0], [bx0, by1, z0]], float)
+        cs = to_slope(corners, frame)
+        roi = [float(cs[:, 0].min()), float(cs[:, 0].max()), float(cs[:, 1].min()), float(cs[:, 1].max())]
     elif cfg.get("roi_from_markers", True) and len(cfg["markers"]) >= 3:
         # ROI = area enclosed by the markers (minus half a marker + margin). Independent of where the reconstruction
         # happened to produce points, so missing data shows up as low coverage instead of silently shrinking the ROI

@@ -7,6 +7,8 @@ DEFAULT_CONFIG = {
     "markers": {},                # id(str) -> [x, y, z] marker CENTER in board frame (m), z up
     "crop_xy": None,              # [xmin, xmax, ymin, ymax] in board frame; None = bbox of marker centers
     "roi": None,                  # [x0, x1, y0, y1] in slope frame; None = auto from baseline
+    "roi_board": None,            # optional [xmin, xmax, ymin, ymax] in board frame projected into slope frame
+    "board_yaw_deg": None,        # optional horizontal azimuth (deg) when board frame Z is already physical up
     "roi_margin": 0.03,           # shrink auto ROI to avoid ragged edges (m)
     "cell": 0.005,                # DEM cell size (m). Use 0.01 for VGGT-quality clouds
     "min_pts": 2,                 # min points per DEM cell
@@ -29,6 +31,7 @@ DEFAULT_CONFIG = {
     "trust_rmse_ratio": 1.0,      # warn when marker-alignment RMSE > ratio * detection threshold
     "icp_refine": True,           # trimmed-ICP polish to the baseline after marker alignment
     "register_mode": "stable",    # off | stable (plane fit on stable zone, safe default) | nonrigid (polynomial drift)
+    "remove_global_offset": True, # subtract stable-zone / median offset in DoD (set False for fixed-frame uniform sheet erosion)
     "drift_degree": 3,            # polynomial degree for nonrigid mode
     "stable_boxes": None,         # optional operator-chosen stable zones [[fx0,fx1,fy0,fy1],...] (fractions of ROI)
     "external_mask": None,        # optional PNG class mask on the DEM grid (e.g. from SAM) replacing geometric classes

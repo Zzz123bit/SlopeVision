@@ -126,7 +126,7 @@ def _visual_map(cmp, baseline_name, epoch_name, extent, out_dir, index):
 
 def _save(fig, out_dir, name):
     fig.tight_layout()
-    fig.savefig(os.path.join(out_dir, name), dpi=130)
+    fig.savefig(os.path.join(out_dir, name), dpi=220)
     plt.close(fig)
     return name
 
@@ -135,7 +135,7 @@ def _b64(arr):
     return base64.b64encode(np.ascontiguousarray(arr).tobytes()).decode()
 
 
-def _view3d(dems, cmps, prep, cfg, roi, out_dir, frame, max_pts=6000, max_epochs=6):
+def _view3d(dems, cmps, prep, cfg, roi, out_dir, frame, max_pts=36000, max_epochs=6):
     """Compact payload behind the report's two interactive 3D panels.
 
     Point clouds are subsampled hard: the reader wants to rotate the reconstruction and see where the change
@@ -150,8 +150,10 @@ def _view3d(dems, cmps, prep, cfg, roi, out_dir, frame, max_pts=6000, max_epochs
         idx = sorted(set(keep))
 
     def pick(P):
-        step = max(1, len(P) // max_pts)
-        return np.arange(0, len(P), step)[:max_pts]
+        if len(P) <= max_pts:
+            return np.arange(len(P))
+        from .viewer3d import _surface_sample
+        return _surface_sample(P, max_pts, seed=42)
 
     def valid_mask(P, dem, tol=0.05):
         """Keep what the analysis actually used: DEM-covered cells AND points sitting on that surface.

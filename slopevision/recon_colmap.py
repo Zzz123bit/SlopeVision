@@ -10,8 +10,12 @@ plus sparse depth bounds.
 Returns the same dict as recon.reconstruct_vggt: points (N,3), colors (N,3) uint8, markers {id: xyz}, plus stats.
 """
 import hashlib, os, shutil, time
+from pathlib import Path
 import numpy as np
 import cv2
+from PIL import Image
+
+from .photos import list_images, read_bgr, read_rgb
 
 _WORK = os.environ.get("SLOPEVISION_WORK", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workspace"))
 
@@ -125,17 +129,56 @@ def _select_pairs(ims, rec, sparse_xyz, tri_min=4.0, tri_max=32.0, min_overlap=0
     return picked
 
 
+def _colmap_inputs(img_dir, work):
+    """Give COLMAP upright pixels and a separate calibration for each image size.
+
+    In the usual single-size, upright case, pass original files through unchanged.
+    A mixed shoot needs folders by size for PER_FOLDER camera sharing, and photos
+    with EXIF rotations need the transform baked in before SIFT sees the image.
+    """
+    photos = []
+    for path in list_images(img_dir):
+        with Image.open(path) as photo:
+            orientation = photo.getexif().get(274, 1)
+            size = photo.size[::-1] if orientation in (5, 6, 7, 8) else photo.size
+            photos.append((Path(path), size, orientation in range(2, 9)))
+    if len(photos) < 2:
+        raise ValueError(f"{img_dir}: COLMAP needs >=2 JPEG/PNG images. Convert HEIC/HEIF to JPEG first.")
+    mixed = len({size for _, size, _ in photos}) > 1
+    if not mixed and not any(rotated for _, _, rotated in photos):
+        return img_dir, [p.name for p, _, _ in photos], False
+
+    root = Path(work) / "upright"
+    names = []
+    for path, (w, h), rotated in photos:
+        dest = (root / f"{w}x{h}" if mixed else root) / path.name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if rotated:
+            image = read_rgb(path)
+            # Keep camera/focal metadata. exif_transpose has removed the orientation tag.
+            image.save(dest, exif=image.getexif(), quality=98, subsampling=0)
+        else:
+            shutil.copyfile(path, dest)
+        names.append(dest.relative_to(root).as_posix())
+    return str(root), names, mixed
+
+
 def _sfm(img_dir, work, max_image_size=2000, max_features=12000):
     import pycolmap
+    source, cache = Path(img_dir).resolve(), Path(work).resolve()
+    if source == cache or source.is_relative_to(cache):
+        raise ValueError("COLMAP cache must not contain the source photos")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
+    img_dir, image_names, mixed = _colmap_inputs(img_dir, work)
     db = os.path.join(work, "db.db")
     ro = pycolmap.ImageReaderOptions()
     ro.camera_model = "SIMPLE_RADIAL"
     eo = pycolmap.FeatureExtractionOptions()
     eo.sift.max_num_features = max_features
     eo.max_image_size = max_image_size
-    pycolmap.extract_features(db, img_dir, camera_mode=pycolmap.CameraMode.SINGLE, reader_options=ro,
+    mode = pycolmap.CameraMode.PER_FOLDER if mixed else pycolmap.CameraMode.SINGLE
+    pycolmap.extract_features(db, img_dir, image_names=image_names, camera_mode=mode, reader_options=ro,
                               extraction_options=eo, device=pycolmap.Device.cpu)
     pycolmap.match_exhaustive(db, device=pycolmap.Device.cpu)
     recs = pycolmap.incremental_mapping(db, img_dir, os.path.join(work, "sparse"))
@@ -149,7 +192,117 @@ def _sfm(img_dir, work, max_image_size=2000, max_features=12000):
     return rec, os.path.join(dense, "images"), recs[k].compute_mean_reprojection_error()
 
 
-def _triangulate_markers(rec, img_dir, dict_name):
+def _triangulate_epipolar_blobs(rec, img_dir):
+    """Triangulate circular coded target centers via multi-view ray intersection (immune to single-view glare bit-flips)."""
+    from .recon import detect_circular_blobs
+    sparse = np.array([p.xyz for p in rec.points3D.values()], dtype=np.float64)
+    if len(sparse) < 10:
+        return []
+    scene_span = float(np.linalg.norm(np.percentile(sparse, 95, axis=0) - np.percentile(sparse, 5, axis=0)))
+    tol3d = max(scene_span * 0.012, 1e-4)
+
+    rays = []
+    for im in rec.images.values():
+        cam = rec.cameras[im.camera_id]
+        T = im.cam_from_world()
+        R, t = T.rotation.matrix(), np.asarray(T.translation, dtype=np.float64)
+        C = -R.T @ t
+        for xy in detect_circular_blobs(os.path.join(img_dir, im.name)):
+            ray = np.append(np.asarray(cam.cam_from_img(np.array(xy, float))), 1.0)
+            d = R.T @ ray
+            d /= np.linalg.norm(d)
+            rays.append((im.image_id, C, d, im, np.array(xy, float)))
+
+    hyps = []
+    for i in range(len(rays)):
+        id1, C1, d1, _, _ = rays[i]
+        for j in range(i + 1, len(rays)):
+            id2, C2, d2, _, _ = rays[j]
+            if id1 == id2:
+                continue
+            cos_a = float(np.clip(np.dot(d1, d2), -1.0, 1.0))
+            if np.degrees(np.arccos(abs(cos_a))) < 4.0:
+                continue
+            w0 = C1 - C2
+            b = float(np.dot(d1, d2))
+            denom = 1.0 - b * b
+            if denom < 1e-6:
+                continue
+            s1 = (b * float(np.dot(d2, w0)) - float(np.dot(d1, w0))) / denom
+            s2 = (float(np.dot(d2, w0)) - b * float(np.dot(d1, w0))) / denom
+            if s1 <= 0 or s2 <= 0:
+                continue
+            p1, p2 = C1 + s1 * d1, C2 + s2 * d2
+            if np.linalg.norm(p1 - p2) <= tol3d:
+                hyps.append(0.5 * (p1 + p2))
+
+    clusters = []
+    for h in hyps:
+        placed = False
+        for cl in clusters:
+            if np.linalg.norm(h - cl[0]) < tol3d * 4.0:
+                cl[1].append(h)
+                cl[0] = np.mean(cl[1], axis=0)
+                placed = True
+                break
+        if not placed:
+            clusters.append([h.copy(), [h]])
+
+    targets = []
+    for ctr, _ in sorted(clusters, key=lambda x: -len(x[1])):
+        sup, seen_imgs = [], set()
+        for img_id, C, d, im, xy in rays:
+            if img_id in seen_imgs:
+                continue
+            v = ctr - C
+            t_along = float(np.dot(v, d))
+            if t_along <= 0:
+                continue
+            if np.linalg.norm(v - t_along * d) < tol3d * 2.5:
+                sup.append((C, d, im, xy))
+                seen_imgs.add(img_id)
+        if len(sup) < 2:
+            continue
+        A, b = [], []
+        for C, d, _, _ in sup:
+            P = np.eye(3) - np.outer(d, d)
+            A.append(P)
+            b.append(P @ C)
+        pt = np.linalg.lstsq(np.vstack(A), np.concatenate(b), rcond=None)[0]
+        errs = []
+        for _, _, im, xy in sup:
+            cam = rec.cameras[im.camera_id]
+            T = im.cam_from_world()
+            pc = T.rotation.matrix() @ pt + np.asarray(T.translation, dtype=np.float64)
+            if pc[2] <= 0:
+                continue
+            uv = cam.img_from_cam(pc)
+            if uv is not None:
+                errs.append(float(np.linalg.norm(np.asarray(uv) - xy)))
+        if len(errs) >= 2 and float(np.median(errs)) < 4.0:
+            if all(np.linalg.norm(pt - t0[0]) > tol3d * 4.0 for t0 in targets):
+                targets.append((pt, len(errs), float(np.median(errs))))
+    return targets
+
+
+def _triangulate_markers(rec, img_dir, dict_name, layout_markers=None):
+    if dict_name == "METASHAPE_CIRCULAR":
+        if not layout_markers:
+            return {}, {}
+        from .recon import match_unlabeled_targets
+        tgs = _triangulate_epipolar_blobs(rec, img_dir)
+        good = [t for t in tgs if t[1] >= 3 or (t[1] >= 2 and t[2] < 1.2)]
+        if len(good) < 3:
+            good = tgs
+        if len(good) < 3:
+            return {}, {}
+        pts = np.array([t[0] for t in good], dtype=np.float64)
+        weights = [int(t[1]) for t in good]
+        cam_centers = np.array([
+            -im.cam_from_world().rotation.matrix().T @ np.asarray(im.cam_from_world().translation, dtype=np.float64)
+            for im in rec.images.values()
+        ], dtype=np.float64)
+        return match_unlabeled_targets(pts, layout_markers, weights=weights, cam_centers=cam_centers)
     from .recon import detect_markers_fullres
     obs = {}
     for im in rec.images.values():
@@ -203,8 +356,8 @@ def _pair_cloud(imA, imB, rec, img_dir, sparse_xyz, alpha=1.0, block=5, canvas_s
     nd = max(16, int(np.ceil((hi - lo + 2 * pad) / 16) * 16))
     if nd > 960:
         return (*empty, f"disparity range too wide (nd={nd})", *no_labels)
-    a = cv2.imread(os.path.join(img_dir, imA.name))
-    b = cv2.imread(os.path.join(img_dir, imB.name))
+    a = read_bgr(os.path.join(img_dir, imA.name))
+    b = read_bgr(os.path.join(img_dir, imB.name))
     if a is None or b is None:
         return (*empty, "failed to read undistorted image", *no_labels)
     m1 = cv2.initUndistortRectifyMap(K1, None, R1, P1, rect_size, cv2.CV_32FC1)
@@ -247,7 +400,8 @@ def _pair_cloud(imA, imB, rec, img_dir, sparse_xyz, alpha=1.0, block=5, canvas_s
 
 def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=None, ang_max=None, alpha=1.0,
                        block=5, max_image_size=2000, log=None, segmenter=None, tri_min=4.0, tri_max=32.0,
-                       min_overlap=0.30, max_pairs_per_view=4, max_pairs=28, canvas_scale=1.25):
+                       min_overlap=0.30, max_pairs_per_view=4, max_pairs=28, canvas_scale=1.25,
+                       layout_markers=None):
     """Reconstruct one epoch, optionally adding per-point labels from a callable RGB segmenter."""
     say = log or (lambda *_: None)
     t0 = time.time()
@@ -259,8 +413,8 @@ def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=N
         key = hashlib.md5(os.path.abspath(folder).encode("utf-8")).hexdigest()[:10]
         work_dir = os.path.join(_WORK, "colmap_cache", key)
     rec, uimg, reproj = _sfm(folder, work_dir, max_image_size)
-    ims = sorted(rec.images.values(), key=lambda i: i.name)
-    n_files = len([f for f in os.listdir(folder) if f.lower().endswith((".jpg", ".jpeg", ".png"))])
+    ims = sorted(rec.images.values(), key=lambda i: os.path.basename(i.name))
+    n_files = len(list_images(folder))
     say(f"COLMAP registered {len(ims)}/{n_files} photos, {rec.num_points3D()} sparse points, reprojection {reproj:.2f} px")
     sparse_xyz = np.array([p.xyz for p in rec.points3D.values()])
     selected = _select_pairs(ims, rec, sparse_xyz, tri_min=tri_min, tri_max=tri_max,
@@ -282,7 +436,7 @@ def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=N
     for i, j, tri_deg, bh, overlap in selected:      # sorted by i so per-view segmentation mask stays cached
         X, c, note, *labels = _pair_cloud(ims[i], ims[j], rec, uimg, sparse_xyz, alpha=alpha, block=block,
                                           canvas_scale=canvas_scale, **pair_options)
-        pairs.append({"pair": [ims[i].name, ims[j].name], "angle_deg": tri_deg, "bh_ratio": bh,
+        pairs.append({"pair": [os.path.basename(ims[k].name) for k in (i, j)], "angle_deg": tri_deg, "bh_ratio": bh,
                       "overlap": overlap, "points": int(len(X)), "note": note})
         if len(X):
             pts.append(X); cols.append(c)
@@ -299,7 +453,7 @@ def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=N
     if not pts:
         raise RuntimeError(f"{folder}: no image pair with triangulation angle {tri_min}–{tri_max} deg produced dense points; "
                            f"take more photos with overlapping viewpoints (~10–15 deg step)")
-    mk, views = _triangulate_markers(rec, uimg, dict_name)
+    mk, views = _triangulate_markers(rec, uimg, dict_name, layout_markers=layout_markers)
     P = np.concatenate(pts).astype(np.float32)
     C = np.concatenate(confs).astype(np.float32)
     from .recon import make_thumb_b64, cameras_from_extri
@@ -310,7 +464,7 @@ def reconstruct_colmap(folder, dict_name="DICT_4X4_50", work_dir=None, ang_min=N
         T = im.cam_from_world()
         E = np.hstack([T.rotation.matrix(), np.asarray(T.translation, dtype=np.float64).reshape(3, 1)])
         extri.append(E)
-        names.append(im.name)
+        names.append(os.path.basename(im.name))
         thumbs.append(make_thumb_b64(os.path.join(uimg, im.name)))
     cameras = cameras_from_extri(np.asarray(extri), names, thumbs) if extri else []
     elapsed = time.time() - t0

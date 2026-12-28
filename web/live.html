@@ -19,6 +19,12 @@
   header .tag.real{color:#0f5a3c;background:#e6f6ee;border-color:#9dd8ba}
   header .backlink{font-size:12px;color:var(--navy);text-decoration:none;border:1px solid var(--line);
                    background:#f4f7f9;border-radius:4px;padding:4px 9px}
+  header .backlink.recon-cta{background:#0369a1;color:#fff;border-color:#0284c7;font-weight:700}
+  header .backlink.recon-cta:hover{background:#0284c7}
+  .sim-recon-tip{position:absolute;right:14px;bottom:14px;z-index:6;font-size:12px;font-weight:700;
+                 color:#0369a1;background:#eef7fd;border:1px solid #b6dcf4;border-radius:999px;
+                 padding:5px 11px;text-decoration:none}
+  .sim-recon-tip:hover{background:#dff0fc}
   .srctabs{display:flex;gap:4px;margin-left:6px}
   .srctabs button{font-size:12px;padding:4px 10px;border:1px solid var(--line);background:#eef3f8;
                   color:var(--navy);border-radius:4px;cursor:pointer}
@@ -87,14 +93,14 @@
   <span class="sc" id="scenario"></span>
   <div class="right"><span class="t" id="tbig">t = 0.0 s</span>
     <span class="tag" id="srctag">模拟演示 · 非实测</span>
-    <a class="backlink" href="/recon" style="background:#0369a1;color:#fff;border-color:#0284c7">3D 重建浏览</a>
+    <a class="backlink recon-cta" href="/recon" title="打开 VGGT 实拍三维模型">VGGT 真实土槽 3D ↗</a>
     <a class="backlink" href="/">← 巡检控制台</a></div>
 </header>
 <div id="load">正在生成时间序列…</div>
 
 <main>
   <section class="panel" id="p1">
-    <h2><b>01</b> <span id="t1">三维土箱试验模型</span> <span class="hint" id="sceneHint">实体块体 · 高程场网格</span>
+    <h2><b>01</b> <span id="t1">三维土箱试验模型</span> <span class="hint" id="sceneHint">模拟实体块体 · 高程场网格（非实测）</span>
       <span id="sceneMode" style="margin-left:auto">
         <button data-m="mesh" class="on">实体块体</button>
         <button data-m="cloud">重建点云</button>
@@ -102,6 +108,7 @@
     <div id="scene"></div>
     <div class="phasebar" id="phasebar"></div>
     <div class="stage"><b id="phase">降雨入渗 · 坡面润湿</b><span id="phaseSub">坡面初始形貌，标志清晰可见</span></div>
+    <a class="sim-recon-tip" id="simReconTip" href="/recon" title="查看真实土槽的照片重建结果">查看实拍土槽 ↗</a>
   </section>
 
   <section class="panel">
@@ -135,7 +142,7 @@
     <span class="spd" id="spd"><button data-s="1">1×</button><button data-s="4" class="on">4×</button>
       <button data-s="8">8×</button></span>
   </div>
-  <div class="foot" id="footnote">模拟演示与合成基准回放均为非实测数据；「户外 RTK 实测」标签页为 Zenodo 21441791 真实自然边坡 CHCNAV i50 RTK 对标数据。</div>
+  <div class="foot" id="footnote">模拟演示与合成基准回放均为非实测数据；真实多视图土槽三维重建请点击右上角「VGGT 真实土槽 3D」查看；「户外 RTK 实测」标签页为 Zenodo 21441791 真实自然边坡 CHCNAV i50 RTK 对标数据。</div>
 </main>
 
 <script>
@@ -199,6 +206,7 @@ async function switchSource(src, first){
     $('srctag').className='tag'; $('srctag').textContent='合成基准回放 · 非实测';
     $('sceneMode').style.display='none';
     $('phasebar').style.display='none';
+    $('simReconTip').style.display='';
     buildFlowScene(); buildFlowMap(); buildFlowChart();
   } else if(SRC==='dccrp'){
     if(!DCCRP){
@@ -220,11 +228,12 @@ async function switchSource(src, first){
     $('srctag').className='tag real'; $('srctag').textContent='第三方户外实测 · Zenodo 21441791 (RTK 真值)';
     $('sceneMode').style.display='none';
     $('phasebar').style.display='none';
+    $('simReconTip').style.display='none';
     buildDccrpScene(); buildDccrpMap(); buildDccrpChart();
   } else {
     SRC_DATA=S; flowMode=false;
     $('scenario').textContent=S.meta.scenario||'';
-    $('t1').textContent='三维土箱试验模型'; $('sceneHint').textContent='实体块体 · 高程场网格';
+    $('t1').textContent='三维土箱试验模型'; $('sceneHint').textContent='模拟实体块体 · 地形 '+EX+'× / 形变 '+CHG+'×（非实测）';
     $('t2').textContent='相机监测与全场冲刷反演'; $('h2hint').textContent='机位图像 → 累计冲刷云图';
     $('t3').textContent='冲刷速率监测与预警'; $('h3hint').textContent='速率 = 最大下切时间导数';
     $('k1lab').textContent='U95 冲刷深度'; $('k3lab').textContent='累计冲刷';
@@ -232,6 +241,7 @@ async function switchSource(src, first){
     $('srctag').className='tag'; $('srctag').textContent='模拟演示 · 非实测';
     $('sceneMode').style.display='';
     $('phasebar').style.display='';
+    $('simReconTip').style.display='';
     buildDod(); buildChart(); applyMode(sceneMode);
   }
   const n=SRC_DATA.frames.length;
@@ -241,107 +251,195 @@ async function switchSource(src, first){
 }
 
 /* ============================== 01 实体块体（模拟） ============================== */
-function soilColor(v){
-  const c=[[0.35,0.24,0.13],[0.52,0.36,0.20],[0.66,0.47,0.28],[0.80,0.62,0.40],[0.90,0.76,0.56]];
-  const t=Math.max(0,Math.min(0.999,v))*(c.length-1), i=Math.floor(t), f=t-i;
-  const a=c[i], b=c[Math.min(i+1,c.length-1)];
-  return 'rgb('+a.map((x,k)=>Math.round(255*(x+(b[k]-x)*f))).join(',')+')';
-}
-function rockColor(v){
-  const band=0.5+0.5*Math.sin(v*46);
-  const g=Math.round(255*(0.52+0.16*band)*(0.65+0.35*(1-v)));
-  return 'rgb('+g+','+(g-3)+','+(g-9)+')';
+function clampByte(v){ return Math.max(0,Math.min(255,Math.round(v))); }
+function sampleZ0(px,py){
+  const m=MESH, ext=S.meta.extent;
+  const fx=Math.max(0,Math.min(m.n-1,(px+ext/2)/ext*(m.n-1)));
+  const fy=Math.max(0,Math.min(m.n-1,(py+ext/2)/ext*(m.n-1)));
+  const i0=Math.min(m.n-2,Math.floor(fx)), j0=Math.min(m.n-2,Math.floor(fy));
+  const tx=fx-i0, ty=fy-j0;
+  const z00=m.z0[j0][i0], z10=m.z0[j0][i0+1], z01=m.z0[j0+1][i0], z11=m.z0[j0+1][i0+1];
+  return ((z00*(1-tx)+z10*tx)*(1-ty)+(z01*(1-tx)+z11*tx)*ty)*EX;
 }
 function buildMeshInit(){
-  const f0=S.frames[0], n=f0.z.length, ext=S.meta.extent;
+  const f0=S.frames[0], n=f0.z.length, ext=S.meta.extent, z0=f0.z;
   const xs=[]; for(let i=0;i<n;i++) xs.push(-ext/2+ext*i/(n-1));
-  let zmin=1e9, zmax=-1e9;
-  S.frames.forEach(f=>f.z.forEach(r=>r.forEach(v=>{const q=v*EX; if(q<zmin)zmin=q; if(q>zmax)zmax=q;})));
-  const base=zmin-BASE_OFFSET, N=n*n;
-  const x=[],y=[],z=[],col=[];
+  const dx=ext/Math.max(n-1,1);
+  let zmin=1e9, zmax=-1e9, zdefMin=1e9;
+  S.frames.forEach(f=>{
+    for(let j=0;j<n;j++) for(let i=0;i<n;i++){
+      const v=f.z[j][i], q=v*EX, qd=z0[j][i]*EX+(v-z0[j][i])*CHG;
+      if(q<zmin)zmin=q; if(q>zmax)zmax=q; if(qd<zdefMin)zdefMin=qd;
+    }
+  });
+  const base=Math.min(zmin-0.30, zdefMin-0.06), N=n*n;
+  const x=[], y=[], z=[], isRim=[], isInnerEdge=[], grain=[];
+  const rimLim=ext/2-0.046;
   for(let j=0;j<n;j++) for(let i=0;i<n;i++){
-    const v=f0.z[j][i]*EX, t=(v-zmin)/Math.max(zmax-zmin,1e-6);
-    x.push(xs[i]); y.push(xs[j]); z.push(v); col.push(soilColor(t));
+    const px=xs[i], py=xs[j], rim=(Math.abs(px)>rimLim||Math.abs(py)>rimLim);
+    x.push(px); y.push(py); z.push(z0[j][i]*EX);
+    isRim.push(rim);
+    isInnerEdge.push(!rim&&(i===3||i===n-4||j===3||j===n-4));
+    const g=0.55*Math.sin(i*1.73+j*2.31)*Math.cos(i*0.89-j*1.47)+0.45*Math.sin(i*4.13-j*3.67);
+    grain.push(g);
   }
-  for(let j=0;j<n;j++) for(let i=0;i<n;i++){
-    x.push(xs[i]); y.push(xs[j]); z.push(base);
-    col.push(rockColor((zmax-z[j*n+i])/Math.max(zmax-base,1e-6)));
-  }
-  const I=[],J=[],K=[];
-  const top=(i,j)=>j*n+i, bot=(i,j)=>N+j*n+i;
+  const I=[], J=[], K=[];
+  const top=(i,j)=>j*n+i;
   for(let j=0;j<n-1;j++) for(let i=0;i<n-1;i++){
     const a=top(i,j), b=top(i+1,j), c=top(i+1,j+1), d=top(i,j+1);
     I.push(a,a); J.push(b,c); K.push(c,d);
-    const A=bot(i,j), B=bot(i+1,j), C=bot(i+1,j+1), D=bot(i,j+1);
-    I.push(A,A); J.push(C,D); K.push(B,C);
   }
-  function quad(t0,b0,b1,t1){ I.push(t0,t0); J.push(b0,b1); K.push(b1,t1); }
-  for(let i=0;i<n-1;i++){
-    quad(top(i,0),     bot(i,0),     bot(i+1,0),   top(i+1,0));
-    quad(top(i+1,n-1), bot(i+1,n-1), bot(i,n-1),   top(i,n-1));
-    quad(top(0,i+1),   bot(0,i+1),   bot(0,i),     top(0,i));
-    quad(top(n-1,i),   bot(n-1,i),   bot(n-1,i+1), top(n-1,i+1));
+  // 独立外箱侧壁与底面（各面顶点不共享，避免顶面/转角法线和颜色渗色，呈现清晰实体盒感）
+  const wx=[], wy=[], wz=[], wcol=[], wI=[], wJ=[], wK=[];
+  function pushQuad(p0,p1,p2,p3,c0,c1,c2,c3){
+    const o=wx.length;
+    wx.push(p0[0],p1[0],p2[0],p3[0]);
+    wy.push(p0[1],p1[1],p2[1],p3[1]);
+    wz.push(p0[2],p1[2],p2[2],p3[2]);
+    wcol.push(c0,c1,c2,c3);
+    wI.push(o,o); wJ.push(o+1,o+2); wK.push(o+2,o+3);
   }
-  MESH={x,y,z,col,I,J,K,base,N,n,xs,zmin,zmax,z0:f0.z,rockCol:col.slice(N)};
+  const collar=0.095, h=ext/2;
+  function addWall(pts, cTop, cLip, cBody, cBot){
+    for(let k=0;k<pts.length-1;k++){
+      const a=pts[k], b=pts[k+1];
+      const am=[a[0],a[1],Math.max(base+0.04,a[2]-collar)];
+      const bm=[b[0],b[1],Math.max(base+0.04,b[2]-collar)];
+      const ab=[a[0],a[1],base], bb=[b[0],b[1],base];
+      pushQuad(a,am,bm,b, cTop,cLip,cLip,cTop);
+      pushQuad(am,ab,bb,bm, cBody,cBot,cBot,cBody);
+    }
+  }
+  const south=[], north=[], west=[], east=[];
+  for(let i=0;i<n;i++) south.push([xs[i], -h, z0[0][i]*EX]);
+  for(let i=n-1;i>=0;i--) north.push([xs[i], h, z0[n-1][i]*EX]);
+  for(let j=n-1;j>=0;j--) west.push([-h, xs[j], z0[j][0]*EX]);
+  for(let j=0;j<n;j++) east.push([h, xs[j], z0[j][n-1]*EX]);
+  addWall(south, 'rgb(218,214,206)', 'rgb(196,191,182)', 'rgb(154,146,136)', 'rgb(112,106,99)');
+  addWall(east,  'rgb(200,196,188)', 'rgb(176,171,163)', 'rgb(132,125,116)', 'rgb(94,89,83)');
+  addWall(west,  'rgb(186,182,174)', 'rgb(162,158,150)', 'rgb(118,112,104)', 'rgb(84,79,74)');
+  addWall(north, 'rgb(192,188,180)', 'rgb(168,164,156)', 'rgb(124,118,110)', 'rgb(88,83,78)');
+  pushQuad([-h,-h,base],[-h,h,base],[h,h,base],[h,-h,base],
+           'rgb(82,78,73)','rgb(82,78,73)','rgb(82,78,73)','rgb(82,78,73)');
+  MESH={x,y,z,I,J,K,base,N,n,xs,dx,zmin,zmax,z0,isRim,isInnerEdge,grain,
+        wall:{x:wx,y:wy,z:wz,col:wcol,I:wI,J:wJ,K:wK}};
+  MESH.col=meshTopColors(f0.z, z);
+}
+function meshTopZ(frameZ){
+  const n=MESH.n, z0=MESH.z0, zz=[];
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++) zz.push(z0[j][i]*EX+(frameZ[j][i]-z0[j][i])*CHG);
+  return zz;
+}
+function meshTopColors(frameZ, zz){
+  const m=MESH, n=m.n, z0=m.z0, dx=m.dx, zspan=Math.max(m.zmax-m.zmin,1e-6), out=[];
+  const lx=-0.46, ly=-0.52, lz=0.72;
+  for(let j=0;j<n;j++){
+    const ju=Math.max(0,j-1), jd=Math.min(n-1,j+1), dy=Math.max(1,jd-ju)*dx;
+    for(let i=0;i<n;i++){
+      const il=Math.max(0,i-1), ir=Math.min(n-1,i+1), ddx=Math.max(1,ir-il)*dx;
+      const idx=j*n+i;
+      const gx=(zz[j*n+ir]-zz[j*n+il])/ddx, gy=(zz[jd*n+i]-zz[ju*n+i])/dy;
+      const inv=1/Math.hypot(-gx,-gy,1);
+      const ndotl=Math.max(0,(-gx*lx-gy*ly+lz)*inv);
+      let shade=0.60+0.46*ndotl;
+      if(m.isRim[idx]){
+        const g=m.grain[idx]*4;
+        const r=clampByte((214+g)*shade), gg=clampByte((210+g)*shade), b=clampByte((202+g)*shade);
+        out.push('rgb('+r+','+gg+','+b+')');
+      }else{
+        if(m.isInnerEdge[idx]) shade*=0.86;
+        const ero=Math.max(0, z0[j][i]-frameZ[j][i]);
+        const dep=Math.max(0, frameZ[j][i]-z0[j][i]);
+        const te=Math.min(1, ero/0.042), td=Math.min(1, dep/0.015);
+        const hNorm=Math.max(0,Math.min(1,(zz[idx]-m.zmin)/zspan));
+        const g=m.grain[idx]*13;
+        let r=164+18*hNorm+g, gg=125+15*hNorm+g*0.8, b=86+11*hNorm+g*0.6;
+        r=r+(78-r)*te+(202-r)*td*0.55;
+        gg=gg+(45-gg)*te+(168-gg)*td*0.55;
+        b=b+(26-b)*te+(124-b)*td*0.55;
+        out.push('rgb('+clampByte(r*shade)+','+clampByte(gg*shade)+','+clampByte(b*shade)+')');
+      }
+    }
+  }
+  return out;
 }
 function meshTrace(){
   const m=MESH;
   return {type:'mesh3d', x:m.x, y:m.y, z:m.z, i:m.I, j:m.J, k:m.K, vertexcolor:m.col,
           opacity:1, hoverinfo:'skip', showscale:false,
-          lighting:{ambient:.62,diffuse:.72,specular:.06,roughness:.95},
-          lightposition:{x:1.2,y:-1.4,z:2.0}};
+          lighting:{ambient:.82,diffuse:.34,specular:.04,roughness:.96,fresnel:.02},
+          lightposition:{x:-1.1,y:-1.3,z:2.2}};
+}
+function boxWallTrace(){
+  const w=MESH.wall;
+  return {type:'mesh3d', x:w.x, y:w.y, z:w.z, i:w.I, j:w.J, k:w.K, vertexcolor:w.col,
+          opacity:1, flatshading:true, hoverinfo:'skip', showscale:false,
+          lighting:{ambient:.88,diffuse:.22,specular:.02,roughness:.98,fresnel:.01},
+          lightposition:{x:-1.1,y:-1.3,z:2.2}};
+}
+function makeMarkerTiles(half, zOff, color){
+  const cx=[[-0.426,-0.426],[0.426,-0.426],[-0.426,0.426],[0.426,0.426]];
+  const x=[], y=[], z=[], I=[], J=[], K=[];
+  cx.forEach(([px,py])=>{
+    const o=x.length;
+    const pts=[[px-half,py-half],[px+half,py-half],[px+half,py+half],[px-half,py+half]];
+    pts.forEach(([qx,qy])=>{ x.push(qx); y.push(qy); z.push(sampleZ0(qx,qy)+zOff); });
+    I.push(o,o); J.push(o+1,o+2); K.push(o+2,o+3);
+  });
+  return {type:'mesh3d', x, y, z, i:I, j:J, k:K, color, opacity:1, flatshading:true,
+          lighting:{ambient:.95,diffuse:.12,specular:0,roughness:1}, hoverinfo:'skip', showscale:false};
 }
 function decorations(){
-  const ext=S.meta.extent, m=MESH, out=[];
-  const rx=[],ry=[],rz=[];
-  let seed=11; const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
-  for(let i=0;i<70;i++){
-    const px=-ext/2+rnd()*ext, py=-ext/2+rnd()*ext, top=m.zmax+0.30+rnd()*0.18;
-    rx.push(px,px,null); ry.push(py,py-0.015,null); rz.push(top,top-0.16,null);
+  const ext=S.meta.extent, m=MESH, h=ext/2, b=m.base;
+  // 外箱棱线（沿顶面边界逐点贴合，无空中雨线白缝，无遮挡视角悬浮方块）
+  const ex=[], ey=[], ez=[], n=m.n;
+  const seg=(p,q)=>{ ex.push(p[0],q[0],null); ey.push(p[1],q[1],null); ez.push(p[2],q[2],null); };
+  const poly=pts=>{ pts.forEach(p=>{ ex.push(p[0]); ey.push(p[1]); ez.push(p[2]); }); ex.push(null); ey.push(null); ez.push(null); };
+  const eS=[], eN=[], eW=[], eE=[];
+  for(let i=0;i<n;i++){
+    eS.push([m.xs[i], -h, m.z0[0][i]*EX+0.003]);
+    eN.push([m.xs[i],  h, m.z0[n-1][i]*EX+0.003]);
+    eW.push([-h, m.xs[i], m.z0[i][0]*EX+0.003]);
+    eE.push([ h, m.xs[i], m.z0[i][n-1]*EX+0.003]);
   }
-  out.push({type:'scatter3d',mode:'lines',x:rx,y:ry,z:rz,line:{color:'rgba(90,150,190,0.45)',width:1.2},
-            hoverinfo:'skip',showlegend:false});
-  out.push({type:'scatter3d',mode:'markers',x:[0.72],y:[-0.72],z:[m.zmax+0.30],
-            marker:{size:7,color:'#2b3a44',symbol:'square'},hoverinfo:'skip',showlegend:false});
-  const fr=[[-0.28,-0.24],[0.28,-0.24],[0.28,0.24],[-0.28,0.24],[-0.28,-0.24]];
-  const fx=[],fy=[],fz=[];
-  fr.forEach(([px,py])=>{
-    const gx=Math.round((px+ext/2)/ext*(m.n-1)), gy=Math.round((py+ext/2)/ext*(m.n-1));
-    fx.push(0.72,px,null); fy.push(-0.72,py,null); fz.push(m.zmax+0.30,(m.z[gy*m.n+gx]||0)+0.004,null);
-  });
-  out.push({type:'scatter3d',mode:'lines',x:fx,y:fy,z:fz,line:{color:'rgba(179,38,30,0.55)',width:1.4,dash:'dot'},
-            hoverinfo:'skip',showlegend:false});
-  const ax=[],ay=[],az=[];
-  [[-0.40,-0.40],[0.40,-0.40],[-0.40,0.40],[0.40,0.40]].forEach(([px,py])=>{
-    const gx=Math.round((px+ext/2)/ext*(m.n-1)), gy=Math.round((py+ext/2)/ext*(m.n-1));
-    ax.push(px); ay.push(py); az.push((m.z[gy*m.n+gx]||0)+0.006);
-  });
-  out.push({type:'scatter3d',mode:'markers',x:ax,y:ay,z:az,
-            marker:{size:9,color:'#111',symbol:'square',line:{color:'#fff',width:1}},
-            hoverinfo:'skip',showlegend:false});
-  return out;
+  poly(eS); poly(eN); poly(eW); poly(eE);
+  const c00=eS[0], c10=eS[n-1], c11=eN[n-1], c01=eN[0];
+  const b00=[-h,-h,b], b10=[h,-h,b], b11=[h,h,b], b01=[-h,h,b];
+  seg(b00,b10); seg(b10,b11); seg(b11,b01); seg(b01,b00);
+  seg(c00,b00); seg(c10,b10); seg(c11,b11); seg(c01,b01);
+  // 坡面红虚线监测区边界（贴合坡面高程，与右侧 02 相机监测区域一致）
+  const rx=[], ry=[], rz=[], rLim=0.382, steps=16;
+  const ring=[[ -rLim,-rLim ],[ rLim,-rLim ],[ rLim,rLim ],[ -rLim,rLim ],[ -rLim,-rLim ]];
+  for(let s=0;s<4;s++){
+    const a=ring[s], c=ring[s+1];
+    for(let k=0;k<=steps;k++){
+      const t=k/steps, px=a[0]+(c[0]-a[0])*t, py=a[1]+(c[1]-a[1])*t;
+      rx.push(px); ry.push(py); rz.push(sampleZ0(px,py)+0.004);
+    }
+    rx.push(null); ry.push(null); rz.push(null);
+  }
+  return [
+    {type:'scatter3d',mode:'lines',x:ex,y:ey,z:ez,line:{color:'rgba(36,54,68,0.42)',width:1.6},
+     hoverinfo:'skip',showlegend:false},
+    {type:'scatter3d',mode:'lines',x:rx,y:ry,z:rz,line:{color:'rgba(179,38,30,0.72)',width:2.2,dash:'dot'},
+     hoverinfo:'skip',showlegend:false},
+    // 四角贴合边框的 3D 编码标志片（白底 + 深蓝芯 + 中心白点，避免黑块穿模）
+    makeMarkerTiles(0.017, 0.0035, '#f6f8fa'),
+    makeMarkerTiles(0.010, 0.0055, '#1b3144'),
+    makeMarkerTiles(0.004, 0.0072, '#f6f8fa')
+  ];
 }
 function sceneLayout(){
+  const m=MESH, h=S.meta.extent/2+0.015;
   return {margin:{l:0,r:0,t:0,b:0},scene:{
-    xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
-    aspectratio:{x:1,y:1,z:.55}, bgcolor:'rgba(255,255,255,0)',
-    camera:{eye:{x:1.02,y:-1.10,z:0.80}}},
+    xaxis:{visible:false,range:[-h,h]},
+    yaxis:{visible:false,range:[-h,h]},
+    zaxis:{visible:false,range:[m.base-0.02,m.zmax+0.04]},
+    aspectmode:'manual',
+    aspectratio:{x:1.05,y:1.05,z:.46},
+    bgcolor:'rgba(255,255,255,0)',
+    camera:{eye:{x:1.02,y:-1.11,z:0.81},center:{x:0,y:0,z:-0.09}}},
     paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false};
-}
-function meshZ(frameZ){
-  const n=MESH.n, z0=MESH.z0, zz=[];
-  for(let j=0;j<n;j++) for(let i=0;i<n;i++) zz.push(z0[j][i]*EX+(frameZ[j][i]-z0[j][i])*CHG);
-  for(let k=0;k<MESH.N;k++) zz.push(MESH.base);
-  return zz;
-}
-function meshColors(frameZ){
-  const n=MESH.n, z0=MESH.z0, out=[];
-  for(let j=0;j<n;j++) for(let i=0;i<n;i++){
-    const d=Math.max(0,z0[j][i]-frameZ[j][i]), t=Math.min(1,d/0.045);
-    const base=[0.66,0.49,0.31], wet=[0.26,0.13,0.07];
-    out.push('rgb('+base.map((b,q)=>Math.round(255*(b+(wet[q]-b)*t))).join(',')+')');
-  }
-  return out.concat(MESH.rockCol);
 }
 function decodeFrame(f){
   if(f._xyz) return f;
@@ -375,17 +473,17 @@ function applyMode(mode){
   sceneMode=(mode==='cloud'&&SERIES)?'cloud':'mesh';
   document.querySelectorAll('#sceneMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===sceneMode));
   if(sceneMode==='mesh'){
-    Plotly.newPlot(sceneGd,[meshTrace()].concat(decorations()),sceneLayout(),{displayModeBar:false,responsive:true});
-    $('sceneHint').textContent='实体块体 · 地形 '+EX+'× / 形变 '+CHG+'×';
+    Plotly.newPlot(sceneGd,[meshTrace(),boxWallTrace()].concat(decorations()),sceneLayout(),{displayModeBar:false,responsive:true});
+    $('sceneHint').textContent='模拟实体块体 · 地形 '+EX+'× / 形变 '+CHG+'×（非实测）';
     if(SRC==='sim') render(F);
   }else{
     const c=interpCloud(SRC_DATA?SRC_DATA.frames[F].t:0);
     Plotly.newPlot(sceneGd,[{type:'scatter3d',mode:'markers',x:c.x,y:c.y,z:c.z,
       marker:{size:1.7,color:c.col,line:{width:0}},hoverinfo:'skip',showlegend:false}],
       {margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
-       aspectmode:'cube',camera:{eye:{x:1.15,y:-1.25,z:0.85}},bgcolor:'rgba(255,255,255,0)'},
+       aspectmode:'cube',camera:{eye:{x:1.05,y:-1.12,z:0.78}},bgcolor:'rgba(255,255,255,0)'},
        paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false},{displayModeBar:false,responsive:true});
-    $('sceneHint').textContent='VGGT 重建点云 · '+SERIES.frames.length+' 关键帧（位移场插值）';
+    $('sceneHint').textContent='模拟重建点云 · '+SERIES.frames.length+' 关键帧（非实测，实拍请看右上 VGGT 真实土槽）';
   }
 }
 
@@ -562,7 +660,8 @@ function renderDccrp(i){
 function renderSim(i){
   const f=S.frames[i];
   if(sceneMode==='mesh'){
-    Plotly.restyle(sceneGd,{'z':[meshZ(f.z)],'vertexcolor':[meshColors(f.z)]},[0]);
+    const zz=meshTopZ(f.z);
+    Plotly.restyle(sceneGd,{'z':[zz],'vertexcolor':[meshTopColors(f.z,zz)]},[0]);
   } else if(SERIES){
     const c=interpCloud(f.t);
     Plotly.restyle(sceneGd,{'x':[c.x],'y':[c.y],'z':[c.z],'marker.color':[c.col]},[0]);

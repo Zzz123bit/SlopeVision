@@ -21,6 +21,81 @@ from scipy.ndimage import map_coordinates
 from . import dem
 
 
+_SURFACE_JS = r"""
+  const meshProg = makeProgram(`#version 300 es
+    precision highp float;
+    layout(location=0) in vec3 aPos;
+    layout(location=1) in vec2 aUV;
+    uniform mat4 uMVP;
+    uniform float uZScale;
+    out vec2 uv;
+    out vec3 world;
+    void main() {
+      world = vec3(aPos.xy, aPos.z * uZScale);
+      uv = aUV;
+      gl_Position = uMVP * vec4(world, 1.);
+    }`, `#version 300 es
+    precision highp float;
+    in vec2 uv;
+    in vec3 world;
+    uniform sampler2D photo;
+    out vec4 color;
+    void main() {
+      vec3 normal = normalize(cross(dFdx(world), dFdy(world)));
+      float light = .78 + .28 * max(0., dot(normal, normalize(vec3(-.45, -.5, 1.))));
+      color = vec4(texture(photo, uv).rgb * light, 1.);
+    }`);
+
+  function compileSurface(m) {
+    const codes = new Uint16Array(b64ToBytes(m.heightB64).buffer);
+    const {width:w, height:h, origin, basis, step} = m;
+    const vertices = new Float32Array(w*h*5), triangles = [];
+    const tri = (a,b,c) => {
+      if (!codes[a] || !codes[b] || !codes[c]) return;
+      // Reject depth jumps instead of drawing a curtain across an occlusion.
+      const range = Math.max(codes[a],codes[b],codes[c]) - Math.min(codes[a],codes[b],codes[c]);
+      if (range * step < 5) triangles.push(a,b,c);
+    };
+    for (let i=0; i<codes.length; i++) {
+      const x = i%w, y = Math.floor(i/w), z = (codes[i]-1)*step;
+      for (let k=0; k<3; k++)
+        vertices[5*i+k] = origin[k] + x*basis[0][k] + y*basis[1][k] + z*basis[2][k];
+      vertices[5*i+3] = (x+.5)/w;
+      vertices[5*i+4] = (y+.5)/h;
+      if (x && y) {
+        tri(i-w-1, i-w, i);
+        tri(i-w-1, i, i-1);
+      }
+    }
+    if (!triangles.length) return null;
+    const mesh = {vao:gl.createVertexArray(), texture:gl.createTexture(), count:triangles.length, ready:false};
+    gl.bindVertexArray(mesh.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(triangles),gl.STATIC_DRAW);
+    const image = new Image();
+    image.onload = () => {
+      const t = gl.TEXTURE_2D;
+      gl.bindTexture(t, mesh.texture);
+      gl.texImage2D(t,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);
+      gl.texParameteri(t,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(t,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(t,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+      gl.generateMipmap(t);
+      mesh.ready = true;
+    };
+    image.src = m.texture;
+    return mesh;
+  }
+
+"""
+
+
 def align_free_scene_upright(pts, cameras):
     """Auto-upright a markerless reconstruction using average camera -Y (up) and +Z (forward) axes.
 
@@ -97,6 +172,77 @@ def write_ply_rgb(path, pts, rgb):
         f.write(arr.tobytes())
 
 
+def _surface_sample(pts, budget, seed):
+    """Stratify a calibrated height field, preserving measured XYZ and all attributes."""
+    xy = pts[:, :2]
+    span = np.ptp(xy, axis=0)
+    rng = np.random.default_rng(seed)
+    if min(span) < 1e-6:
+        return rng.choice(len(pts), budget, replace=False)
+    # One representative near the median height of each occupied cell. Never
+    # project a free 3-D object onto this grid: it may have overhangs.
+    pitch = np.sqrt(float(span[0]) * float(span[1]) / budget)
+    ij = np.floor((xy - xy.min(axis=0)) / pitch).astype(np.int64)
+    ids = ij[:, 1] * (ij[:, 0].max() + 1) + ij[:, 0]
+    order = np.lexsort((pts[:, 2], ids))
+    starts = np.r_[0, np.flatnonzero(np.diff(ids[order])) + 1]
+    counts = np.diff(np.r_[starts, len(pts)])
+    mid = starts + counts // 2
+    if len(mid) >= budget:
+        return order[rng.choice(mid, budget, replace=False)]
+    # Fill vacancies in balanced layers, taking neighbours of each median
+    # before either tail. A seed breaks ties without favouring scan order.
+    offset = np.arange(len(pts)) - np.repeat(mid, counts)
+    rank = 2 * np.abs(offset) - (offset < 0)
+    cutoff = np.partition(rank, budget - 1)[budget - 1]
+    first = np.flatnonzero(rank < cutoff)
+    last = rng.choice(np.flatnonzero(rank == cutoff), budget - len(first), replace=False)
+    return order[np.r_[first, last]]
+
+
+def _voxel_sample(pts, budget, seed):
+    """3D voxel-stratified sampling for steep cliffs and outdoor terrain with vertical relief.
+
+    Preserves measured XYZ and all attributes while giving vertical rock faces equal visual
+    density to flat ground (avoiding horizontal scan-stepping from 2D XY-only stratification).
+    """
+    n = len(pts)
+    rng = np.random.default_rng(seed)
+    if n <= budget:
+        return np.arange(n)
+    span = np.ptp(pts, axis=0)
+    if float(span[0]) < 1e-6 or float(span[1]) < 1e-6:
+        return rng.choice(n, budget, replace=False)
+    # Estimate 3D voxel size from bounding surface area, then refine once toward target occupancy
+    area = float(span[0] * span[1] + 0.65 * (span[0] + span[1]) * max(float(span[2]), 1e-4))
+    pitch = float(np.sqrt(area / max(budget, 1))) * 0.92
+    pmin = pts.min(axis=0)
+    for _ in range(2):
+        ijk = np.floor((pts - pmin) / max(pitch, 1e-6)).astype(np.int64)
+        nx = int(ijk[:, 0].max()) + 1
+        ny = int(ijk[:, 1].max()) + 1
+        ids = (ijk[:, 2] * ny + ijk[:, 1]) * nx + ijk[:, 0]
+        uniq_cnt = int(len(np.unique(ids)))
+        if uniq_cnt <= 0:
+            return rng.choice(n, budget, replace=False)
+        if 0.85 * budget <= uniq_cnt <= 1.25 * budget:
+            break
+        pitch *= float(np.sqrt(uniq_cnt / float(budget)))
+    # One random real measured point per occupied 3D voxel (blue-noise stratification avoids
+    # Cartesian-lattice Moire striping on oblique terrain), then balanced fill if under budget.
+    tie = rng.random(n)
+    order = np.lexsort((tie, ids))
+    starts = np.r_[0, np.flatnonzero(np.diff(ids[order])) + 1]
+    counts = np.diff(np.r_[starts, n])
+    if len(starts) >= budget:
+        return order[rng.choice(starts, budget, replace=False)]
+    rank = np.arange(n) - np.repeat(starts, counts)
+    cutoff = np.partition(rank, budget - 1)[budget - 1]
+    first = np.flatnonzero(rank < cutoff)
+    last = rng.choice(np.flatnonzero(rank == cutoff), budget - len(first), replace=False)
+    return order[np.r_[first, last]]
+
+
 def pack_scene(
     scene_id,
     label,
@@ -115,10 +261,17 @@ def pack_scene(
     dz_lim_mm=22.0,
     metric_units=True,
     seed=42,
+    z_gate=None,
+    init_camera=None,
+    voxel_sample=False,
 ):
     """Quantise a 3D point cloud & camera set into a compact WebGL2 scene dictionary."""
     pts = np.asarray(pts, dtype=np.float32)
+    if max_points < 1:
+        raise ValueError("max_points must be positive")
     valid = np.isfinite(pts).all(axis=1)
+    if z_gate is not None:
+        valid &= np.abs(pts[:, 2]) < z_gate
     if conf is not None:
         conf = np.asarray(conf, dtype=np.float32)
         valid &= np.isfinite(conf)
@@ -133,14 +286,14 @@ def pack_scene(
     dz_mm = dz_mm[valid] if dz_mm is not None else None
 
     if len(pts) == 0:
-        pts = np.zeros((1, 3), dtype=np.float32)
-        rgb = np.full((1, 3), 180, dtype=np.uint8)
-        conf = np.ones(1, dtype=np.float32)
-        dz_mm = np.zeros(1, dtype=np.float32)
-
+        raise ValueError("No valid points for 3D display")
     if len(pts) > max_points:
-        rng = np.random.default_rng(seed)
-        keep = rng.choice(len(pts), size=max_points, replace=False)
+        if voxel_sample:
+            keep = _voxel_sample(pts, max_points, seed)
+        elif metric_units and roi_box is not None:
+            keep = _surface_sample(pts, max_points, seed)
+        else:
+            keep = np.random.default_rng(seed).choice(len(pts), max_points, replace=False)
         pts = pts[keep]
         if rgb is not None:
             rgb = rgb[keep]
@@ -160,27 +313,29 @@ def pack_scene(
             (60 + 55 * zt),
         ], axis=1).clip(0, 255).astype(np.uint8)
 
-    if conf is None or float(np.ptp(conf)) < 1e-9:
-        # Uniform high confidence when backend has no confidence map
-        conf_u8 = np.linspace(128, 255, n, dtype=np.float32).astype(np.uint8)
+    has_conf = conf is not None and float(np.ptp(conf)) > 1e-9
+    if has_conf:
+        # Equal input scores share the same percentile, regardless of file order.
+        _, inverse, counts = np.unique(conf, return_inverse=True, return_counts=True)
+        ranks = np.cumsum(counts) - 1
+        conf_u8 = np.rint(ranks[inverse.reshape(-1)] * (255.0 / (n - 1))).astype(np.uint8)
     else:
-        order = np.argsort(conf)
-        ranks = np.empty(n, dtype=np.float32)
-        ranks[order] = np.linspace(0.0, 255.0, n, dtype=np.float32)
-        conf_u8 = np.clip(ranks, 0, 255).astype(np.uint8)
+        conf_u8 = np.full(n, 255, dtype=np.uint8)
 
     has_dz = dz_mm is not None and bool(np.isfinite(dz_mm).any())
     if has_dz:
         dz_clean = np.where(np.isfinite(dz_mm), dz_mm, 0.0)
         dz_norm = np.clip((dz_clean / float(dz_lim_mm)) * 0.5 + 0.5, 0.0, 1.0)
-        dz_u8 = np.round(dz_norm * 255.0).astype(np.uint8)
+        # Reserve byte 0 for no data. Byte 128 is exactly zero change.
+        dz_u8 = np.rint(1 + dz_norm * 254.0).astype(np.uint8)
+        dz_u8[~np.isfinite(dz_mm)] = 0
     else:
         dz_u8 = np.full(n, 128, dtype=np.uint8)
 
     p_min = pts.min(axis=0).astype(np.float32)
     p_max = pts.max(axis=0).astype(np.float32)
     p_span = np.maximum(p_max - p_min, 1e-5).astype(np.float32)
-    q_xyz = np.clip((pts - p_min) / p_span * 65535.0, 0, 65535).astype("<u2")
+    q_xyz = np.rint(np.clip((pts - p_min) / p_span * 65535.0, 0, 65535)).astype("<u2")
     rgba = np.concatenate([rgb[:, :3], conf_u8[:, None]], axis=1).astype(np.uint8)
 
     # Robust z colour bounds (2%..98%) for crisp elevation shading
@@ -216,9 +371,12 @@ def pack_scene(
         "zSpan": max(z_hi - z_lo, 1e-4),
         "dzLimMm": float(dz_lim_mm),
         "hasDz": bool(has_dz),
+        "dzNoData": 0,
+        "hasConf": has_conf,
         "metricUnits": bool(metric_units),
-        "initConfPct": int(init_conf_pct),
+        "initConfPct": int(init_conf_pct) if has_conf else 0,
         "initColorMode": int(init_color_mode),
+        "initCamera": init_camera,
         "metrics": metrics or [],
         "cameras": cam_out,
         "markers": mk_out,
@@ -233,15 +391,20 @@ def sample_point_dz_mm(Ps_slope, dem_diff_m, roi, cell):
     """Bilinearly sample DEM elevation change (mm) at each point in slope coordinates."""
     if dem_diff_m is None or len(Ps_slope) == 0:
         return None
-    ny, nx = dem_diff_m.shape
     x0, x1, y0, y1 = roi
     fx = (Ps_slope[:, 0] - x0) / float(cell) - 0.5
     fy = (Ps_slope[:, 1] - y0) / float(cell) - 0.5
-    inside = (fx >= 0) & (fx <= nx - 1) & (fy >= 0) & (fy <= ny - 1)
-    grid = np.where(np.isfinite(dem_diff_m), dem_diff_m * 1000.0, 0.0).astype(np.float32)
-    vals = np.zeros(len(Ps_slope), dtype=np.float32)
+    inside = ((Ps_slope[:, 0] >= x0) & (Ps_slope[:, 0] < x1) &
+              (Ps_slope[:, 1] >= y0) & (Ps_slope[:, 1] < y1))
+    vals = np.full(len(Ps_slope), np.nan, dtype=np.float32)
     if inside.any():
-        vals[inside] = map_coordinates(grid, [fy[inside], fx[inside]], order=1, mode="nearest")
+        # Keep gaps unknown; no attenuation by artificial zeros at the mask.
+        finite = np.isfinite(dem_diff_m)
+        coords = [fy[inside], fx[inside]]
+        weights = map_coordinates(finite.astype(np.float32), coords, order=1, mode="nearest")
+        grid = np.where(finite, dem_diff_m * 1000, 0).astype(np.float32)
+        sampled = map_coordinates(grid, coords, order=1, mode="nearest")
+        vals[inside] = np.where(weights >= 1 - 1e-6, sampled, np.nan)
     return vals
 
 
@@ -325,6 +488,7 @@ def build_pipeline_scenes(prep, dems, cmps, frame, roi, cfg, results, max_points
             cameras=cams_s,
             markers=mk_list,
             roi_box=roi_box,
+            z_gate=cfg["z_gate"],
             metrics=metrics,
             subtitle=" · ".join(sub_parts),
             init_conf_pct=0,
@@ -333,12 +497,19 @@ def build_pipeline_scenes(prep, dems, cmps, frame, roi, cfg, results, max_points
             dz_lim_mm=22.0,
             metric_units=True,
         ))
+        if p.get("views"):
+            from .surface import build_surface
+            pad = .05 * (roi_box[1] - roi_box[0])
+            bounds = [roi_box[0]-pad, roi_box[1]+pad, roi_box[2]-pad, roi_box[3]+pad]
+            surface = build_surface(p["views"], Ps_c, p["view_keep"], bounds=bounds)
+            if surface:
+                scenes[-1]["surface"] = surface
     return scenes
 
 
 def render_viewer_html(
     scenes,
-    title="坡镜智安 SlopeVision · 60fps WebGL2 三维重建浏览器",
+    title="坡镜智安 SlopeVision · 三维重建浏览器",
     back_href=None,
     back_label="← 返回演示首页",
     server_mode=False,
@@ -347,11 +518,13 @@ def render_viewer_html(
     """Render a standalone (or server-connected) native WebGL2 3D point-cloud reconstruction HTML."""
     if default_scene_idx is None:
         default_scene_idx = len(scenes) - 1 if len(scenes) > 1 else 0
+    from html import escape
+    title = escape(title)
     payload_json = json.dumps({
         "scenes": scenes,
         "defaultIdx": int(default_scene_idx),
         "serverMode": bool(server_mode),
-    }, ensure_ascii=False)
+    }, ensure_ascii=False).replace("<", r"\u003c").replace("<", r"\u003c")
 
     back_html = ""
     if back_href:
@@ -384,8 +557,8 @@ def render_viewer_html(
     <div class="qgrid">
       <label>重建后端
         <select id="q-backend">
-          <option value="vggt">VGGT-1B (RTX GPU · ~3 秒极速)</option>
-          <option value="colmap">COLMAP + SGBM (纯 CPU · 毫米级保真)</option>
+          <option value="vggt">VGGT-1B · 快速重建</option>
+          <option value="colmap">COLMAP + SGBM · 多视图匹配</option>
         </select>
       </label>
       <label>最多照片数
@@ -425,7 +598,7 @@ def render_viewer_html(
     background: #090e1a; color: #e2e8f0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Roboto, sans-serif;
   }}
-  #gl {{ width: 100%; height: 100%; display: block; cursor: grab; }}
+  #gl {{ width: 100%; height: 100%; display: block; cursor: grab; touch-action:none; }}
   #gl:active {{ cursor: grabbing; }}
 
   .panel {{
@@ -454,15 +627,16 @@ def render_viewer_html(
   .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #38bdf8; font-variant-numeric: tabular-nums; }}
   input[type="range"] {{ width: 100%; accent-color: #38bdf8; cursor: pointer; margin-bottom: 7px; }}
   .btn-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 4px; }}
-  .scene-tabs {{ display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }}
+  .scene-tabs {{ display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }}
   button {{
     background: rgba(30, 41, 59, 0.9); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.24);
-    border-radius: 8px; padding: 6px 8px; font-size: 11.8px; cursor: pointer; transition: all 0.15s;
+    border-radius: 8px; padding: 5px 8px; font-size: 11.5px; cursor: pointer; transition: all 0.15s;
   }}
   button:hover {{ background: rgba(51, 65, 85, 0.95); border-color: #38bdf8; }}
+  button:disabled {{ opacity: 0.38; cursor: not-allowed; pointer-events: none; }}
   button.active {{ background: #0284c7; border-color: #38bdf8; color: #ffffff; font-weight: 600; }}
   button.emerald.active {{ background: #0f766e; border-color: #2dd4bf; }}
-  .scene-tabs button {{ flex: 1 1 auto; padding: 5px 8px; font-size: 11.5px; }}
+  .scene-tabs button {{ flex: 1 1 46%; padding: 4px 6px; font-size: 11px; }}
 
   .kpi-grid {{
     display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px;
@@ -506,10 +680,26 @@ def render_viewer_html(
   .hint b {{ color: #e2e8f0; }}
 
   .cam-strip {{
-    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 7px; padding: 8px 10px; max-width: calc(100vw - 380px);
+    position: fixed; bottom: 14px; left: calc(50% + 172px); transform: translateX(-50%);
+    display: flex; gap: 7px; padding: 7px 10px; max-width: calc(100vw - 384px);
     overflow-x: auto; background: rgba(15, 23, 42, 0.86); backdrop-filter: blur(12px);
     border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 12px; z-index: 10;
+    scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  }}
+  .cam-strip::-webkit-scrollbar {{ height: 4px; }}
+  .cam-strip::-webkit-scrollbar-track {{ background: transparent; }}
+  .cam-strip::-webkit-scrollbar-thumb {{ background: rgba(148, 163, 184, 0.35); border-radius: 99px; }}
+  @media (max-width: 860px) {{
+    .cam-strip {{ left: 50%; max-width: calc(100vw - 24px); }}
+    .top-right {{ top: 8px; right: 8px; left: 8px; }}
+    .nav-row {{ gap: 4px; }}
+    .nav-pill {{ padding: 5px 7px; font-size: 11px; }}
+    .hint {{ display:none; }}
+    .panel {{ top:50px; left:10px; width:calc(100vw - 20px); max-height:65vh; padding:10px; }}
+    .panel.compact > :not(h1):not(.sub) {{ display:none; }}
+    .panel.compact .sub {{ margin:0; }}
+    #toggle-panel {{ display:block !important; }}
+    #view-badge {{ display:none; }}
   }}
   .cam-strip.empty {{ display: none; }}
   .cam-item {{
@@ -557,45 +747,49 @@ def render_viewer_html(
 
 <div class="panel">
   <h1>
-    <span>坡镜智安 · 3D 场景重建</span>
-    <span class="badge" id="fps-badge">60 FPS</span>
+    <span>坡镜智安 · 多视图重建</span>
+    <button id="toggle-panel" style="display:none">展开工具</button>
+    <span class="badge" id="view-badge"></span>
   </h1>
   <div class="sub" id="meta-line">加载中…</div>
 
   <div class="sec" id="sec-scenes">
     <div class="sec-title">
-      <span>时相与后端场景</span>
-      <button id="btn-cycle" style="padding:2px 7px;font-size:10.5px">▶ 时相轮播</button>
+      <span>场景与重建方式</span>
+      <button id="btn-cycle" style="padding:2px 7px;font-size:10.5px">▶ 场景轮播</button>
     </div>
     <div class="scene-tabs" id="scene-tabs"></div>
     <div class="kpi-grid" id="kpi-grid"></div>
   </div>
 
   <div class="sec">
+    <div id="cloud-controls">
     <div class="row"><span>滤除低置信度飞点</span><span class="mono" id="conf-val">0%</span></div>
     <input id="conf-slider" type="range" min="0" max="90" step="1" value="0" />
 
     <div class="row"><span>点云像素大小</span><span class="mono" id="size-val">2.8 px</span></div>
     <input id="size-slider" type="range" min="1.0" max="8.0" step="0.2" value="2.8" />
+    </div>
 
     <div class="row"><span>地形起伏 Z 放大</span><span class="mono" id="zscale-val">1.0×</span></div>
     <input id="zscale-slider" type="range" min="1.0" max="4.0" step="0.25" value="1.0" />
 
-    <div class="row"><span>当前可见点数</span><span class="mono" id="vis-pts">-</span></div>
+    <div class="row"><span id="count-label">当前可见点数</span><span class="mono" id="vis-pts">-</span></div>
   </div>
 
   <div class="sec">
-    <div class="sec-title"><span>着色模式（实时 GPU 着色器）</span></div>
+    <div class="sec-title"><span>表面与点云</span></div>
     <div class="btn-grid">
-      <button class="cmode active" data-cmode="0">真实 RGB 彩色</button>
+      <button class="cmode" data-cmode="4" id="btn-mesh" style="grid-column:1/-1">实拍纹理网格</button>
+      <button class="cmode active" data-cmode="0">原色点云</button>
       <button class="cmode" data-cmode="1" id="btn-cmode-dz">冲淤变化 ΔZ</button>
       <button class="cmode" data-cmode="2">坡面高程 Z</button>
       <button class="cmode" data-cmode="3">置信度热力图</button>
     </div>
     <div class="colorbar" id="dz-legend">
-      <div class="row" style="margin:0"><span style="font-size:10.5px;color:#e2e8f0">冲刷下切 ← 0 mm → 堆积抬升</span></div>
+      <div class="row" style="margin:0"><span id="cb-title" style="font-size:10.5px;color:#e2e8f0">冲刷下切 ← 0 mm → 堆积抬升</span></div>
       <div class="cb-bar"></div>
-      <div class="cb-labels"><span id="cb-lo">-22 mm</span><span>0</span><span id="cb-hi">+22 mm</span></div>
+      <div class="cb-labels"><span id="cb-lo">-22 mm</span><span id="cb-mid">0</span><span id="cb-hi">+22 mm</span></div>
     </div>
   </div>
 
@@ -604,7 +798,7 @@ def render_viewer_html(
     <div class="btn-grid">
       <button id="btn-frustums" class="active">相机视锥：开</button>
       <button id="btn-grid" class="active">米制网格：开</button>
-      <button id="btn-markers" class="active emerald">ArUco 标定框：开</button>
+      <button id="btn-markers" class="active emerald">标定框：开</button>
       <button id="btn-spin">自动缓慢旋转</button>
       <button id="btn-topview">正射俯视</button>
       <button id="btn-reset">重置默认视角</button>
@@ -616,7 +810,7 @@ def render_viewer_html(
   {back_html}
   <div class="hint">
     <b>左键拖动</b> 旋转 · <b>右键 / Shift+拖</b> 平移 · <b>滚轮</b> 缩放<br/>
-    <b>WASD / QE</b> 自由漫游 · <b>点击底部照片</b> 飞入拍摄机位！
+    点击底部照片可切换到拍摄视角
   </div>
 </div>
 
@@ -635,7 +829,7 @@ def render_viewer_html(
   }}
 
   const canvas = document.getElementById("gl");
-  const gl = canvas.getContext("webgl2", {{ antialias: true, preserveDrawingBuffer: true }});
+  const gl = canvas.getContext("webgl2", {{ antialias: true, alpha: false, preserveDrawingBuffer: true }});
   if (!gl) {{ alert("当前浏览器不支持 WebGL2"); return; }}
 
   function compile(type, src) {{
@@ -664,6 +858,7 @@ def render_viewer_html(
     uniform mat4 uMVP;
     uniform vec3 uCamPos;
     uniform float uConfThr;
+    uniform bool uMaskedDz;
     uniform float uPointSize;
     uniform float uZScale;
     uniform int uColorMode;
@@ -709,16 +904,15 @@ def render_viewer_html(
       vKeep = 1.0;
       vec3 pos = vec3(aPos.x, aPos.y, aPos.z * uZScale);
       gl_Position = uMVP * vec4(pos, 1.0);
-      float dist = max(0.22, length(pos - uCamPos));
-      gl_PointSize = clamp(uPointSize * (1.85 / dist), 1.2, 16.0);
+      float dist = max(0.05, length(pos - uCamPos));
+      gl_PointSize = clamp(uPointSize * (1.85 / dist), 1.3, 18.0);
       if (uColorMode == 0) vColor = aRGBA.rgb;
       else if (uColorMode == 1) {{
-        // Blend subtle RGB luminance on stable pixels so slope texture stays readable
-        float dev = abs(aDz - 0.5) * 2.0;
-        vec3 dc = diverge(aDz);
-        vColor = mix(aRGBA.rgb * 0.72 + vec3(0.08), dc, smoothstep(0.07, 0.22, dev));
+        float value = uMaskedDz ? (aDz * 255.0 - 1.0) / 254.0 : aDz;
+        if (uMaskedDz && aDz == 0.0) vColor = vec3(0.17,0.23,0.25);
+        else vColor = diverge(value);
       }}
-      else if (uColorMode == 2) vColor = turbo((aPos.z - uZLo) / max(0.002, uZSpan));
+      else if (uColorMode == 2) vColor = turbo((aPos.z - uZLo) / max(0.0001, uZSpan));
       else vColor = turbo(aRGBA.a);
     }}
   `, `#version 300 es
@@ -730,9 +924,11 @@ def render_viewer_html(
       if (vKeep < 0.5) discard;
       vec2 c = gl_PointCoord - 0.5;
       float r2 = dot(c, c);
-      if (r2 > 0.25) discard;
-      float shade = 1.0 - 0.18 * (r2 * 4.0);
-      fragColor = vec4(vColor * shade, 1.0);
+      float aa = max(fwidth(r2), 0.001);
+      float coverage = 1.0 - smoothstep(0.25 - 0.5*aa, 0.25 + 0.5*aa, r2);
+      if (coverage <= 0.0) discard;
+      float shade = 1.0 - 0.04 * (r2 * 4.0);
+      fragColor = vec4(vColor * shade, coverage);
     }}
   `);
 
@@ -741,9 +937,10 @@ def render_viewer_html(
     layout(location=0) in vec3 aPos;
     layout(location=1) in vec3 aCol;
     uniform mat4 uMVP;
+    uniform float uHeight;
     out vec3 vCol;
     void main() {{
-      gl_Position = uMVP * vec4(aPos, 1.0);
+      gl_Position = uMVP * vec4(aPos.xy, aPos.z * uHeight, 1.0);
       vCol = aCol;
     }}
   `, `#version 300 es
@@ -772,11 +969,15 @@ def render_viewer_html(
   const add = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
   const mul = (a, s) => [a[0]*s, a[1]*s, a[2]*s];
 
+{_SURFACE_JS}
   function compileSceneGPU(s) {{
     const xyzU16 = new Uint16Array(b64ToBytes(s.xyzB64).buffer);
     const rgbaU8 = b64ToBytes(s.rgbaB64);
     const dzU8 = b64ToBytes(s.dzB64);
     const N = s.count;
+    const counts = new Uint32Array(256);
+    for (let i = 0; i < N; i++) counts[rgbaU8[4*i+3]]++;
+    for (let i = 254; i >= 0; i--) counts[i] += counts[i+1];
     const positions = new Float32Array(N * 3);
     const [mx, my, mz] = s.pMin;
     const [sx, sy, sz] = s.pSpan;
@@ -808,27 +1009,24 @@ def render_viewer_html(
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 1, gl.UNSIGNED_BYTE, true, 0, 0);
 
-    // Metric ground grid + RGB origin axes
-    const spanXY = Math.max(sx, sy, 0.8);
-    const step = spanXY > 2.2 ? 0.3 : 0.1;
-    const nHalf = Math.min(12, Math.max(5, Math.ceil((spanXY * 0.72) / step)));
+    // Metric ground grid + RGB origin axes (auto-scales from 0.7 m soil box to 150 m real slope)
+    const spanXY = Math.max(sx, sy, 0.01);
+    const step = spanXY > 40 ? 10.0 : (spanXY > 8 ? 2.0 : (spanXY > 2.2 ? 0.5 : 0.1));
+    const nHalf = Math.min(12, Math.max(5, Math.ceil((spanXY * 0.68) / step)));
     const ext = nHalf * step;
-    const zFloor = s.metricUnits ? -0.025 : (mz + sz * 0.08);
+    const zFloor = s.metricUnits ? (spanXY > 5 ? mz - sz * 0.10 : Math.min(-0.025, mz - 0.005)) : (mz + sz * 0.08);
     const gVerts = [], gCols = [];
     for (let i = -nHalf; i <= nHalf; i++) {{
       const t = i * step;
-      const c = i === 0 ? [0.30, 0.42, 0.58] : [0.15, 0.21, 0.30];
+      const c = i === 0 ? [0.13, 0.24, 0.26] : [0.09, 0.17, 0.19];
       gVerts.push(t, -ext, zFloor, t, ext, zFloor, -ext, t, zFloor, ext, t, zFloor);
       gCols.push(...c, ...c, ...c, ...c);
     }}
-    const axLen = spanXY * 0.24;
-    gVerts.push(0,0,zFloor, axLen,0,zFloor,  0,0,zFloor, 0,axLen,zFloor,  0,0,zFloor, 0,0,zFloor+axLen);
-    gCols.push(1,0.28,0.28, 1,0.28,0.28,  0.22,0.92,0.42, 0.22,0.92,0.42,  0.25,0.58,1, 0.25,0.58,1);
     const gridGeo = buildLineVAO(gVerts, gCols);
 
     // Camera frustums + golden shooting trajectory
     const fVerts = [], fCols = [];
-    const fScale = Math.max(0.055, spanXY * 0.085);
+    const fScale = spanXY > 15 ? spanXY * 0.036 : Math.max(0.055, spanXY * 0.085);
     s.cameras.forEach((cam, idx) => {{
       const o = cam.pos;
       const d = fScale, hw = fScale * 0.62, hh = fScale * 0.44;
@@ -871,7 +1069,8 @@ def render_viewer_html(
     const markerGeo = buildLineVAO(mVerts, mCols);
 
     return {{
-      raw: s, ptVAO, gridGeo, frustumGeo, markerGeo, spanXY,
+      raw: s, counts, ptVAO, gridGeo, frustumGeo, markerGeo, spanXY,
+      mesh: s.surface ? compileSurface(s.surface) : null,
       cx: mx + sx * 0.5, cy: my + sy * 0.5, cz: mz + sz * 0.5,
     }};
   }}
@@ -882,6 +1081,11 @@ def render_viewer_html(
   const camState = {{ target: [0, 0, 0], yaw: -1.55, pitch: 0.58, dist: 1.8, flyGoal: null }};
   let confPct = 0, pointSize = 2.8, zScale = 1.0, colorMode = 0;
   let showFrustums = true, showGrid = true, showMarkers = true, autoSpin = false, cycleTimer = null;
+  const panel = document.querySelector(".panel");
+  panel.classList.add("compact");
+  document.getElementById("toggle-panel").onclick = e => {{
+    e.target.textContent = panel.classList.toggle("compact") ? "展开工具" : "收起工具";
+  }};
 
   function getCamEye() {{
     const cy = Math.cos(camState.yaw), sy = Math.sin(camState.yaw);
@@ -897,14 +1101,35 @@ def render_viewer_html(
     const sc = SCENES[curIdx];
     const s = sc.raw;
     if (keepCurrent) return;
-    const tgt = [sc.cx, sc.cy, 0];
+    if (s.initCamera) {{
+      camState.target = s.initCamera.target ? s.initCamera.target.slice() : [sc.cx, sc.cy, 0];
+      camState.yaw = s.initCamera.yaw;
+      camState.pitch = s.initCamera.pitch;
+      camState.dist = s.initCamera.dist * fitWidth();
+      camState.flyGoal = null;
+      return;
+    }}
+    const tgt = [sc.cx, sc.cy, s.metricUnits ? 0 : sc.cz];
+    if (sc.mesh) {{
+      const m = s.surface, axis = m.basis[2];
+      camState.target = m.origin.map((v,i) => v + .5*((m.width-1)*m.basis[0][i]+(m.height-1)*m.basis[1][i]));
+      const n = Math.hypot(...axis);
+      let direction = 0;
+      for (const c of s.cameras) for (let i=0; i<3; i++) direction += axis[i]*(c.pos[i]-camState.target[i]);
+      const sign = direction < 0 ? -1 : 1;
+      camState.yaw = Math.hypot(axis[0], axis[1]) < .01*n ? 1.18 : Math.atan2(axis[1]*sign, axis[0]*sign);
+      camState.pitch = Math.asin(Math.max(-.87, Math.min(.87, sign*axis[2]/n)));
+      camState.dist = n * Math.max(m.width, m.height) * 1.45 * fitWidth();
+      camState.flyGoal = null;
+      return;
+    }}
     if (s.cameras.length > 0) {{
       let cx = 0, cy = 0, cz = 0;
       for (const c of s.cameras) {{ cx += c.pos[0]; cy += c.pos[1]; cz += c.pos[2]; }}
       cx /= s.cameras.length; cy /= s.cameras.length; cz /= s.cameras.length;
       const dx = cx - tgt[0], dy = cy - tgt[1], dz = cz - tgt[2];
-      const r = Math.max(sc.spanXY * 1.92, Math.hypot(dx, dy, dz) * 1.72);
-      camState.target = [sc.cx - sc.spanXY * 0.10, sc.cy, 0.08];
+      const r = Math.max(sc.spanXY * 2.02, Math.hypot(dx, dy, dz) * 1.45);
+      camState.target = tgt;
       camState.yaw = Math.atan2(dy, dx) + 0.42;
       camState.pitch = Math.max(0.38, Math.min(0.95, Math.asin(Math.max(-0.92, Math.min(0.92, dz / Math.max(0.01, Math.hypot(dx, dy, dz)))))));
       camState.dist = r;
@@ -914,17 +1139,39 @@ def render_viewer_html(
     camState.flyGoal = null;
   }}
 
+  function fitWidth() {{
+    const avail = canvas.clientWidth - (canvas.clientWidth > 860 ? 350 : 0);
+    return Math.max(1, .95*canvas.clientHeight / Math.max(1, avail));
+  }}
   const confEl = document.getElementById("conf-slider");
   const sizeEl = document.getElementById("size-slider");
   const zScaleEl = document.getElementById("zscale-slider");
 
   function updateReadouts() {{
     const sc = SCENES[curIdx];
-    document.getElementById("conf-val").textContent = `${{confPct}}%`;
+    document.getElementById("conf-val").textContent = confEl.disabled ? "无分级" : `${{confPct}}%`;
     document.getElementById("size-val").textContent = `${{pointSize.toFixed(1)}} px`;
-    document.getElementById("zscale-val").textContent = `${{zScale.toFixed(1)}}×`;
-    document.getElementById("vis-pts").textContent = Math.round(sc.raw.count * (1 - confPct / 100)).toLocaleString();
-    document.getElementById("dz-legend").classList.toggle("show", colorMode === 1 && sc.raw.hasDz);
+    document.getElementById("zscale-val").textContent = `${{zScale}}×`;
+    const s = sc.raw;
+    const mesh = colorMode === 4 && sc.mesh;
+    document.getElementById("view-badge").textContent = mesh ? "实拍纹理" : "三维点云";
+    document.getElementById("cloud-controls").hidden = !!mesh;
+    document.getElementById("count-label").textContent = mesh ? "纹理网格三角面" : "当前可见点数";
+    document.getElementById("vis-pts").textContent = (mesh ? mesh.count/3 : sc.counts[Math.ceil(confPct * 255 / 100)]).toLocaleString();
+    const legend = document.getElementById("dz-legend");
+    legend.classList.toggle("show", !!colorMode && !mesh);
+    if (!colorMode || mesh) return;
+    const altitude = z => s.metricUnits ? (sc.spanXY > 15 ? z.toFixed(1) + " m" : (1000*z).toFixed(1) + " mm") : z.toFixed(3);
+    const labels = [
+      null,
+      ["冲刷 ← 高程变化 → 堆积" + (s.dzNoData === 0 ? " · 暗灰为无数据" : ""), "−"+s.dzLimMm+" mm","0","+"+s.dzLimMm+" mm"],
+      [s.metricUnits ? "坡面高程 · 2–98 分位" : "相对高程 · 无物理尺度", altitude(s.zLo),"",altitude(s.zLo+s.zSpan)],
+      ["置信度分位 · 阈值 "+confPct+"%","低 0%","50%","高 100%"]
+    ][colorMode];
+    ["title","lo","mid","hi"].forEach((key,i) => document.getElementById("cb-"+key).textContent = labels[i]);
+    legend.querySelector(".cb-bar").style.background = colorMode === 1 ?
+      "linear-gradient(90deg,#e02424,#fa8524,#8f9ead,#38bdf7,#1c59e0)" :
+      "linear-gradient(90deg,#2e1273,#1c8fde,#30d97a,#fac724,#e03029)";
   }}
 
   function renderTabs() {{
@@ -941,37 +1188,71 @@ def render_viewer_html(
   }}
 
   function selectScene(idx, keepCam = false) {{
+    const prevSpan = SCENES[curIdx] ? SCENES[curIdx].spanXY : 0;
     curIdx = idx;
     const sc = SCENES[curIdx];
     const s = sc.raw;
+    // Reset camera automatically when switching between scenes of vastly different physical scales
+    if (keepCam && prevSpan > 0 && (sc.spanXY / prevSpan > 3.0 || prevSpan / sc.spanXY > 3.0)) {{
+      keepCam = false;
+    }}
     renderTabs();
+    camState.flyGoal = null;
+    confEl.disabled = s.hasConf === false;
+    document.querySelector('[data-cmode="3"]').disabled = confEl.disabled;
+    document.getElementById("btn-frustums").disabled = !s.cameras.length;
+    document.getElementById("btn-markers").disabled = !s.roiBox && !s.markers.length;
+    if (confEl.disabled) confPct = 0;
+    confEl.value = confPct;
     document.getElementById("meta-line").textContent =
-      `${{s.subtitle}} · ${{s.count.toLocaleString()}} 个 3D 点`;
+      `${{s.subtitle}} · ${{s.count.toLocaleString()}} 点`;
 
     const kpi = document.getElementById("kpi-grid");
-    kpi.innerHTML = (s.metrics || []).map(m =>
-      `<div class="kpi-cell"><span>${{m.k}}</span><b>${{m.v}}</b></div>`
-    ).join("");
+    kpi.replaceChildren();
+    for (const m of s.metrics || []) {{
+      const cell = document.createElement("div");
+      cell.className = "kpi-cell";
+      const label = document.createElement("span"), value = document.createElement("b");
+      label.textContent = m.k;
+      const [main, extra] = String(m.v).split(" (");
+      value.textContent = main;
+      if (extra) {{
+        value.textContent += " (" + extra;
+      }}
+      cell.append(label,value);
+      kpi.appendChild(cell);
+    }}
     kpi.style.display = (s.metrics && s.metrics.length) ? "grid" : "none";
 
     const dzBtn = document.getElementById("btn-cmode-dz");
+    document.getElementById("btn-mesh").hidden = !sc.mesh;
+    document.getElementById("btn-cycle").hidden = SCENES.length < 2;
+    showFrustums = s.showHelpers ?? !sc.mesh;
+    showMarkers = showFrustums && !!s.markers.length;
+    for (const [id, label, on] of [["btn-frustums","相机视锥",showFrustums],
+                                    ["btn-markers","标定框",showMarkers],
+                                    ["btn-grid",s.metricUnits ? "米制网格" : "参考网格",showGrid]]) {{
+      const el = document.getElementById(id);
+      el.classList.toggle("active",on);
+      el.textContent = label + (on ? "：开" : "：关");
+    }}
     dzBtn.disabled = !s.hasDz;
     dzBtn.style.opacity = s.hasDz ? "1" : "0.45";
-    if (!s.hasDz && colorMode === 1) {{
+    if ((!s.hasDz && colorMode === 1) || (confEl.disabled && colorMode === 3)) {{
       colorMode = 0;
       document.querySelectorAll(".cmode").forEach(b => b.classList.toggle("active", parseInt(b.dataset.cmode, 10) === 0));
     }}
     document.getElementById("cb-lo").textContent = `-${{Math.round(s.dzLimMm)}} mm`;
     document.getElementById("cb-hi").textContent = `+${{Math.round(s.dzLimMm)}} mm`;
 
-    if (!keepCam) {{
+    if (!keepCam || sc.mesh || colorMode === 4) {{
       confPct = s.initConfPct || 0;
       confEl.value = confPct;
       if (s.initColorMode !== undefined) {{
-        colorMode = s.initColorMode;
+        colorMode = sc.mesh ? 4 : s.initColorMode;
         document.querySelectorAll(".cmode").forEach(b => b.classList.toggle("active", parseInt(b.dataset.cmode, 10) === colorMode));
       }}
-      setDefaultCamera(false);
+      if (!keepCam) setDefaultCamera(false);
     }}
     updateReadouts();
 
@@ -982,12 +1263,20 @@ def render_viewer_html(
     (s.cameras || []).forEach((cam, ci) => {{
       const div = document.createElement("div");
       div.className = "cam-item";
-      const thumbImg = cam.thumb ? `<img src="${{cam.thumb}}" alt="${{cam.name}}"/>` : `<div style="height:48px;display:flex;align-items:center;justify-content:center;color:#38bdf8;font-weight:700">CAM ${{ci+1}}</div>`;
-      div.innerHTML = `${{thumbImg}}<span>#${{ci + 1}} ${{cam.name}}</span>`;
+      div.title = cam.name;
+      if (cam.thumb) {{
+        const image = document.createElement("img");
+        image.src = cam.thumb;
+        image.alt = cam.name;
+        div.appendChild(image);
+      }}
+      const label = document.createElement("span");
+      label.textContent = "#" + (ci+1) + " " + cam.name;
+      div.appendChild(label);
       div.onclick = () => {{
         document.querySelectorAll(".cam-item").forEach(el => el.classList.remove("active"));
         div.classList.add("active");
-        const lookDist = Math.max(0.65, sc.spanXY * 0.9);
+        const lookDist = Math.max(0.65, sc.spanXY > 15 ? sc.spanXY * 0.55 : sc.spanXY * 0.9);
         const tgt = add(cam.pos, mul(cam.forward, lookDist));
         const dx = cam.pos[0] - tgt[0], dy = cam.pos[1] - tgt[1], dz = cam.pos[2] - tgt[2];
         const d = Math.max(0.1, Math.hypot(dx, dy, dz));
@@ -1018,18 +1307,26 @@ def render_viewer_html(
   }});
   document.getElementById("btn-frustums").onclick = e => {{
     showFrustums = !showFrustums;
+    const sc = SCENES[curIdx];
+    if (sc.mesh || sc.raw.showHelpers === false) {{
+      if (showFrustums) {{
+        const z = Math.max(...sc.raw.cameras.map(c=>c.pos[2]));
+        camState.flyGoal = {{target:[sc.cx,sc.cy,(sc.cz+z)/2], yaw:camState.yaw, pitch:.42,
+          dist:Math.max(sc.spanXY*1.9, Math.abs(z-sc.cz)*2.1)*fitWidth()}};
+      }} else setDefaultCamera(false);
+    }}
     e.target.classList.toggle("active", showFrustums);
     e.target.textContent = `相机视锥：${{showFrustums ? "开" : "关"}}`;
   }};
   document.getElementById("btn-grid").onclick = e => {{
     showGrid = !showGrid;
     e.target.classList.toggle("active", showGrid);
-    e.target.textContent = `米制网格：${{showGrid ? "开" : "关"}}`;
+    e.target.textContent = (SCENES[curIdx].raw.metricUnits ? "米制网格" : "参考网格") + (showGrid ? "：开" : "：关");
   }};
   document.getElementById("btn-markers").onclick = e => {{
     showMarkers = !showMarkers;
     e.target.classList.toggle("active", showMarkers);
-    e.target.textContent = `ArUco 标定框：${{showMarkers ? "开" : "关"}}`;
+    e.target.textContent = `标定框：${{showMarkers ? "开" : "关"}}`;
   }};
   document.getElementById("btn-spin").onclick = e => {{
     autoSpin = !autoSpin;
@@ -1037,7 +1334,7 @@ def render_viewer_html(
   }};
   document.getElementById("btn-topview").onclick = () => {{
     const sc = SCENES[curIdx];
-    camState.flyGoal = {{ target: [sc.cx, sc.cy, 0], yaw: -Math.PI / 2, pitch: 1.50, dist: Math.max(1.1, sc.spanXY * 1.45) }};
+    camState.flyGoal = {{ target: [sc.cx, sc.cy, sc.cz], yaw: -Math.PI / 2, pitch: 1.50, dist: sc.spanXY * 1.45 * fitWidth() }};
     autoSpin = false; document.getElementById("btn-spin").classList.remove("active");
   }};
   document.getElementById("btn-reset").onclick = () => {{
@@ -1047,7 +1344,7 @@ def render_viewer_html(
   document.getElementById("btn-cycle").onclick = e => {{
     if (cycleTimer) {{
       clearInterval(cycleTimer); cycleTimer = null;
-      e.target.classList.remove("active"); e.target.textContent = "▶ 时相轮播";
+      e.target.classList.remove("active"); e.target.textContent = "▶ 场景轮播";
     }} else if (SCENES.length > 1) {{
       e.target.classList.add("active"); e.target.textContent = "⏸ 停止轮播";
       cycleTimer = setInterval(() => selectScene((curIdx + 1) % SCENES.length, true), 1800);
@@ -1082,15 +1379,30 @@ def render_viewer_html(
 
   // Pointer & Keyboard navigation
   let dragMode = 0, lx = 0, ly = 0;
+  const fingers = new Map();
+  const pinchSpan = () => {{
+    const [a,b] = fingers.values();
+    return Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]));
+  }};
+  function zoom(factor) {{
+    const span = SCENES[curIdx].spanXY;
+    camState.dist = Math.max(Math.max(.08, span*.06), Math.min(Math.max(18, span*5), camState.dist*factor));
+  }}
   canvas.addEventListener("contextmenu", e => e.preventDefault());
   canvas.addEventListener("pointerdown", e => {{
     camState.flyGoal = null;
+    if (e.pointerType === "touch") fingers.set(e.pointerId, [e.clientX,e.clientY]);
     dragMode = (e.button === 2 || e.shiftKey) ? 2 : 1;
     lx = e.clientX; ly = e.clientY;
     canvas.setPointerCapture(e.pointerId);
   }});
   canvas.addEventListener("pointermove", e => {{
     if (!dragMode) return;
+    if (fingers.has(e.pointerId)) {{
+      const before = fingers.size === 2 ? pinchSpan() : 0;
+      fingers.set(e.pointerId,[e.clientX,e.clientY]);
+      if (before) {{ zoom(before / pinchSpan()); return; }}
+    }}
     const dx = e.clientX - lx, dy = e.clientY - ly;
     lx = e.clientX; ly = e.clientY;
     if (dragMode === 1) {{
@@ -1105,11 +1417,17 @@ def render_viewer_html(
       camState.target[2] += (dy * uz) * s;
     }}
   }});
-  canvas.addEventListener("pointerup", () => {{ dragMode = 0; }});
+  function endDrag(e) {{
+    fingers.delete(e.pointerId);
+    if (fingers.size === 1) [lx,ly] = fingers.values().next().value;
+    else dragMode = 0;
+  }}
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
   canvas.addEventListener("wheel", e => {{
     e.preventDefault();
     camState.flyGoal = null;
-    camState.dist = Math.max(0.15, Math.min(18.0, camState.dist * (1 + e.deltaY * 0.001)));
+    zoom(1 + e.deltaY * 0.001);
   }}, {{ passive: false }});
 
   const keys = new Set();
@@ -1204,9 +1522,7 @@ def render_viewer_html(
     }};
   }}
 
-  // 60 FPS Render Loop
-  let frames = 0, lastFpsT = performance.now();
-  function render(now) {{
+  function render() {{
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.floor(canvas.clientWidth * dpr);
     const h = Math.floor(canvas.clientHeight * dpr);
@@ -1238,7 +1554,14 @@ def render_viewer_html(
 
     const sc = SCENES[curIdx];
     const eye = getCamEye();
-    const proj = perspective(48 * Math.PI / 180, w / Math.max(1, h), 0.02, 80.0);
+    const nearP = Math.max(0.02, sc.spanXY * 0.004);
+    const farP = Math.max(80.0, sc.spanXY * 15.0);
+    const proj = perspective(48 * Math.PI / 180, w / Math.max(1, h), nearP, farP);
+    // Centre the reconstruction in the unobscured area, keeping the original controls.
+    if (canvas.clientWidth > 860) {{
+      proj[8] = -Math.min(0.34, 340 / canvas.clientWidth);
+      proj[9] = -0.055;
+    }}
     const view = lookAt(eye, camState.target, [0, 0, 1]);
     const mvp = mulMat4(proj, view);
 
@@ -1246,38 +1569,52 @@ def render_viewer_html(
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
 
+    if (colorMode === 4 && sc.mesh?.ready) {{
+      gl.useProgram(meshProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(meshProg, "uMVP"), false, mvp);
+      gl.uniform1f(gl.getUniformLocation(meshProg, "uZScale"), zScale);
+      gl.bindTexture(gl.TEXTURE_2D, sc.mesh.texture);
+      gl.bindVertexArray(sc.mesh.vao);
+      gl.drawElements(gl.TRIANGLES, sc.mesh.count, gl.UNSIGNED_INT, 0);
+    }} else {{
     gl.useProgram(ptProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(ptProg, "uMVP"), false, mvp);
     gl.uniform3fv(gl.getUniformLocation(ptProg, "uCamPos"), eye);
     gl.uniform1f(gl.getUniformLocation(ptProg, "uConfThr"), confPct / 100.0);
-    gl.uniform1f(gl.getUniformLocation(ptProg, "uPointSize"), pointSize * dpr);
+    gl.uniform1i(gl.getUniformLocation(ptProg, "uMaskedDz"), sc.raw.dzNoData === 0);
+    // Adapt disk size to projected sample spacing across both indoor soilbox (0.7m) and outdoor cliffs (150m).
+    const spacing = sc.spanXY * h / Math.sqrt(Math.max(1, sc.raw.count));
+    const ptFactor = sc.spanXY > 5 ? spacing * 0.38 : Math.min(2 * dpr, spacing / 2.12);
+    gl.uniform1f(gl.getUniformLocation(ptProg, "uPointSize"), pointSize * ptFactor);
     gl.uniform1f(gl.getUniformLocation(ptProg, "uZScale"), zScale);
     gl.uniform1i(gl.getUniformLocation(ptProg, "uColorMode"), colorMode);
     gl.uniform1f(gl.getUniformLocation(ptProg, "uZLo"), sc.raw.zLo);
     gl.uniform1f(gl.getUniformLocation(ptProg, "uZSpan"), sc.raw.zSpan);
     gl.bindVertexArray(sc.ptVAO);
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     gl.drawArrays(gl.POINTS, 0, sc.raw.count);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    }}
 
     gl.useProgram(lineProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(lineProg, "uMVP"), false, mvp);
+    const heightLoc = gl.getUniformLocation(lineProg, "uHeight");
+    gl.uniform1f(heightLoc, zScale);
     if (showGrid && sc.gridGeo.count > 0) {{
       gl.bindVertexArray(sc.gridGeo.vao);
       gl.drawArrays(gl.LINES, 0, sc.gridGeo.count);
     }}
     if (showFrustums && sc.frustumGeo.count > 0) {{
+      gl.uniform1f(heightLoc, 1);
       gl.bindVertexArray(sc.frustumGeo.vao);
       gl.drawArrays(gl.LINES, 0, sc.frustumGeo.count);
     }}
     if (showMarkers && sc.markerGeo.count > 0) {{
+      gl.uniform1f(heightLoc, zScale);
       gl.bindVertexArray(sc.markerGeo.vao);
       gl.drawArrays(gl.LINES, 0, sc.markerGeo.count);
     }}
 
-    frames++;
-    if (now - lastFpsT > 500) {{
-      document.getElementById("fps-badge").textContent = `${{Math.round(frames * 1000 / (now - lastFpsT))}} FPS`;
-      frames = 0; lastFpsT = now;
-    }}
     requestAnimationFrame(render);
   }}
   requestAnimationFrame(render);
@@ -1289,11 +1626,11 @@ def render_viewer_html(
 
 
 def write_viewer3d(prep, dems, cmps, frame, roi, cfg, results, out_dir, filename="viewer3d.html", back_href="report.html", back_label="← 返回巡检报告"):
-    """Write standalone 60fps WebGL2 multi-epoch 3D viewer into `out_dir/filename`."""
+    """Write standalone multi-epoch 3D viewer into `out_dir/filename`."""
     scenes = build_pipeline_scenes(prep, dems, cmps, frame, roi, cfg, results)
     html = render_viewer_html(
         scenes,
-        title="坡镜智安 SlopeVision · 60fps WebGL2 三维重建查看器",
+        title="坡镜智安 SlopeVision · 三维重建查看器",
         back_href=back_href,
         back_label=back_label,
         server_mode=False,

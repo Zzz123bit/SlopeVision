@@ -2,23 +2,87 @@
 <html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>坡镜智安 SlopeVision</title>
 <style>
+ *,*::before,*::after{box-sizing:border-box}
+ html,body{max-width:100%}
  body{font-family:"Microsoft YaHei",Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f7;color:#1d2b36}
- header{background:#16324a;color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
- header h1{margin:0;font-size:20px}header small{opacity:.8;font-weight:400}
+ header{background:#16324a;color:#fff;padding:12px 22px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+ header h1{margin:0;font-size:19px;line-height:1.3}header small{opacity:.82;font-weight:400;font-size:13px}
  .hdr-links{display:flex;gap:8px;flex-wrap:wrap}
- .hdr-links a{font-size:13px;color:#dbeafe;text-decoration:none;border:1px solid #4d7394;border-radius:5px;padding:5px 11px;background:#1f4361}
+ .hdr-links a{font-size:13px;color:#dbeafe;text-decoration:none;border:1px solid #4d7394;border-radius:5px;padding:5px 10px;background:#1f4361}
  .hdr-links a.real{background:#185a46;border-color:#3a9376;color:#e6fff5;font-weight:600}
  .hdr-links a.recon{background:#0369a1;border-color:#38bdf8;color:#f0f9ff;font-weight:600}
- main{max-width:1260px;margin:16px auto;padding:0 16px}
- .card{background:#fff;border-radius:8px;padding:15px 18px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
- .card h3{margin:0 0 8px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
- .subhint{font-size:12.5px;color:#5a6d7e;font-weight:400}
- button{background:#236fd1;color:#fff;border:0;border-radius:5px;padding:8px 15px;font-size:13.5px;cursor:pointer;margin-right:6px}
+ main{max-width:1260px;margin:14px auto;padding:0 14px}
+ .card{background:#fff;border-radius:8px;padding:14px 16px;margin-bottom:13px;box-shadow:0 1px 3px #0002;min-width:0;max-width:100%}
+ .card h2,.card h3{margin:0 0 8px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+ .card h2{font-size:17.5px;color:#142f40}
+ .subhint{font-size:12.5px;color:#5a6d7e;font-weight:400;overflow-wrap:break-word}
+ button{background:#236fd1;color:#fff;border:0;border-radius:5px;padding:8px 14px;font-size:13.5px;cursor:pointer;margin-right:6px;max-width:100%}
  button:hover{filter:brightness(1.05)}
  button:disabled{background:#9aa5b1;cursor:not-allowed}
  button.teal{background:#1b7a5a}button.warnbtn{background:#b55124}
- input,select{padding:6px 8px;border:1px solid #bcc8d4;border-radius:4px;font-size:13px}
+ input,select{padding:6px 8px;border:1px solid #bcc8d4;border-radius:4px;font-size:13px;max-width:100%;min-width:0}
  input{width:320px}
+ .tbl-wrap,#gl,#visual_stats{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+ /* ---- 首屏：手机多视图照片快速重建 ---- */
+ .hero-card{border-top:4px solid #0369a1;background:linear-gradient(180deg,#f7fbff 0%,#fff 96px)}
+ .hero-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;min-width:0}
+ .hero-top h2{margin:0}
+ .hero-lead{margin:0 0 10px;font-size:13px;color:#395064;line-height:1.5}
+ .pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:2px 9px;border-radius:999px;font-weight:600;border:1px solid #cfe2f5;background:#eef6ff;color:#144d7a;max-width:100%;white-space:normal}
+ .pill.green{background:#e7f8ef;border-color:#a9dfc4;color:#116142}
+ .pill.amber{background:#fff6e5;border-color:#f2d194;color:#8a4b00}
+ .pill.red{background:#ffeaea;border-color:#f5b7b7;color:#a61d24}
+ .dropzone{border:2px dashed #9dc0de;border-radius:8px;background:#f7fbff;padding:11px 12px;text-align:center;transition:border-color .15s,background .15s}
+ .dropzone.drag{border-color:#0369a1;background:#e8f4ff}
+ .dropzone-actions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}
+ .dropzone-actions button{margin-right:0}
+ .dropzone-tip{font-size:12px;color:#52687a;line-height:1.45}
+ .photo-meta{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 4px;font-size:12.5px}
+ .photo-notice{display:none;margin:6px 0;padding:7px 10px;border-radius:6px;font-size:12.5px;line-height:1.45;word-break:break-word}
+ .photo-notice.info{display:block;background:#eef6ff;border:1px solid #cfe2f5;color:#1f486e}
+ .photo-notice.warn{display:block;background:#fff7e6;border:1px solid #f2d194;color:#854d0e}
+ .photo-notice.err{display:block;background:#ffeded;border:1px solid #f3b5b5;color:#a61d24}
+ .photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:8px;margin:6px 0 10px}
+ .photo-grid:empty{margin:0}
+ .pitem{position:relative;border:1px solid #d5dfe8;border-radius:6px;overflow:hidden;background:#f8fafc;display:flex;flex-direction:column;min-width:0}
+ .pitem.invalid{border-color:#d93025;background:#fff5f5}
+ .pitem img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#e6edf3}
+ .pitem .pidx{position:absolute;top:4px;left:4px;background:#16324acc;color:#fff;font-size:11px;padding:1px 6px;border-radius:9px}
+ .pitem .prm{position:absolute;top:3px;right:3px;width:26px;height:26px;padding:0;margin:0;border-radius:50%;background:#101820bf;color:#fff;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center}
+ .pitem .pcap{padding:4px 6px;font-size:11.5px;color:#3b4f62;display:flex;justify-content:space-between;gap:4px;align-items:center}
+ .pitem .pnam{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+ .pitem .psz{white-space:nowrap;color:#62778a}
+ .pitem.invalid .psz{color:#c62828;font-weight:600}
+ .photo-ctrl{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;padding:9px 10px;background:#f5f8fb;border:1px solid #dde6ef;border-radius:7px;margin-top:6px}
+ .photo-ctrl .fld{flex:1 1 220px;min-width:0;max-width:100%}
+ .photo-ctrl select{width:100%;min-width:0;max-width:100%;height:38px;background:#fff}
+ .photo-ctrl .btn-primary{background:#0369a1;height:38px;padding:0 16px;font-weight:600;margin-right:0}
+ .photo-ctrl .btn-primary:disabled{background:#7791a3}
+ .dropzone-actions a{font-size:13px;white-space:nowrap}
+ .photo-status{display:none;margin-top:10px;border:1px solid #d7e3ee;border-radius:7px;padding:10px 12px;background:#fafcfe}
+ .photo-stage{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:600;color:#1a3a54;margin-bottom:6px}
+ .pbar{height:8px;background:#e2ebf3;border-radius:999px;overflow:hidden;margin-bottom:8px}
+ .pbar>i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#0369a1,#1b7a5a);transition:width .25s ease}
+ .pbar.indet>i{width:42%;animation:pbar-move 1.2s ease-in-out infinite alternate}
+ @keyframes pbar-move{from{margin-left:0%}to{margin-left:58%}}
+ .photo-err{display:none;margin-top:8px;padding:8px 10px;border-radius:6px;background:#ffecec;border-left:4px solid #d33;color:#8e1b1b;font-size:13px;line-height:1.45;word-break:break-word}
+ .photo-res{display:none;margin-top:8px;padding:11px 12px;border-radius:7px;background:#eefaf4;border:1px solid #b5e2cc}
+ .photo-res-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+ .btn-link{display:inline-flex;align-items:center;justify-content:center;gap:5px;text-decoration:none;border-radius:5px;padding:8px 13px;font-size:13px;font-weight:600;max-width:100%}
+ .btn-link.recon-go{background:#0369a1;color:#fff}
+ .btn-link.html-dl{background:#1b7a5a;color:#fff}
+ .btn-link.ply-dl{background:#fff;color:#14523a;border:1px solid #8ecfb1}
+ .btn-link:hover{filter:brightness(1.04)}
+ .photo-res-note{margin:8px 0 0;font-size:12px;color:#35564a;line-height:1.45}
+ .photo-log-wrap{margin-top:8px;font-size:12px;color:#4a6073}
+ .photo-log-wrap summary{cursor:pointer;user-select:none}
+ .photo-log-wrap pre{margin:6px 0 0;max-height:130px}
+ .guide-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+ .guide-item{background:#f7f9fc;border:1px solid #e1e9f1;border-radius:6px;padding:7px 9px;font-size:12px;line-height:1.45;color:#3a4f61;min-width:0}
+ .guide-item b{display:block;color:#16324a;margin-bottom:2px;font-size:12.5px}
+ .quick-nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid #e7eef5;font-size:12px;color:#5a6d7e}
+ .quick-nav a{color:#1d5fa3;text-decoration:none;background:#eef5fc;border:1px solid #d4e4f4;border-radius:999px;padding:2px 9px;max-width:100%}
+ .quick-nav a:hover{background:#e2effb}
  .kpi{display:flex;gap:10px;flex-wrap:wrap}.kpi div{background:#eef4fa;border-radius:6px;padding:8px 14px;min-width:132px;border:1px solid #dde8f3}
  .kpi.green div{background:#eef9f4;border-color:#cdeadd}
  .kpi b{display:block;font-size:20px;margin-top:2px;color:#142f40}
@@ -29,7 +93,7 @@
  th{background:#f2f6fa;color:#1f3b57}
  #viewer{width:100%;height:480px}
  .exgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
- .ex{border:1px solid #d6dde5;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:#fafcfe}
+ .ex{border:1px solid #d6dde5;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:#fafcfe;min-width:0;overflow-wrap:break-word}
  .ex h4{margin:0;font-size:15px}.ex p{margin:0;font-size:13px;line-height:1.45}.ex .meta{font-size:12px;color:#667}
  .ex .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:#e3edf8;color:#1f3b57;margin-right:4px}
  .ex .tag.photo{background:#fbeedd;color:#8a4b00}.ex .na{font-size:12px;color:#b33}
@@ -38,10 +102,10 @@
  #exbanner{background:#eef6ff;border-left:5px solid #2a7de1}
  .optional-field{display:block;margin-top:10px;font-size:13px;color:#52606c}
  #f_visual img{max-width:100%;height:auto;max-height:460px;object-fit:contain}
- .rowline{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:10px 0}
- .fld{font-size:13px;color:#33475b;display:flex;flex-direction:column;gap:4px}
- .fld.grow{flex:1;min-width:280px}
- .withbtn{display:flex;gap:6px}.withbtn input{flex:1;width:auto}
+ .rowline{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:10px 0;min-width:0}
+ .fld{font-size:13px;color:#33475b;display:flex;flex-direction:column;gap:4px;min-width:0;max-width:100%}
+ .fld.grow{flex:1;min-width:240px}
+ .withbtn{display:flex;gap:6px;min-width:0;max-width:100%}.withbtn input{flex:1;width:auto;min-width:0}
  button.ghost{background:#eef3f8;color:#2a5d84;border:1px solid #c9d9e6;font-weight:600}
  .inspect{margin:8px 0 2px;font-size:13px;color:#52606c}
  .inspect .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
@@ -50,10 +114,38 @@
  .chip b{font-size:13.5px}.chip i{font-style:normal;color:#5a7488}.chip i.bad{color:#b33}
  .ok{color:#1f7a4c}.bad{color:#b33}
  .twocol{display:grid;grid-template-columns:1.15fr 0.85fr;gap:16px;align-items:start;margin-top:10px}
- @media(max-width:920px){.twocol{grid-template-columns:1fr}}
- .badge-real{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:10px;background:#e4f7ee;color:#116142;border:1px solid #a9dfc4;font-weight:600}
+ .twocol>div{min-width:0;max-width:100%}
+ #dccrpPlot{max-width:100%;overflow:hidden}
+ @media(max-width:920px){.twocol{grid-template-columns:1fr}.guide-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:640px){
+  header{padding:10px 12px;gap:6px}header h1{font-size:16.5px}header small{display:block;margin-top:2px;font-size:11.5px}
+  .hdr-links{gap:6px}.hdr-links a{font-size:12px;padding:4px 8px}
+  main{margin:8px auto;padding:0 10px}
+  .card{padding:11px 12px;margin-bottom:10px}
+  .card h2{font-size:16px}
+  .hero-lead{font-size:12.5px;margin-bottom:8px}
+  .dropzone{padding:9px 10px}
+  .dropzone-actions{flex-wrap:nowrap}
+  .dropzone-actions #photoPickBtn{flex:1;min-width:0;min-height:40px;padding:8px 10px;font-size:13px}
+  .dropzone-actions #photoClearBtn{flex:0 0 auto;min-height:40px;padding:8px 11px;font-size:13px}
+  .guide-grid{grid-template-columns:1fr;gap:6px;margin-top:8px}
+  .photo-grid{grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
+  .photo-ctrl{padding:8px 9px}
+  .photo-ctrl .fld{flex:1 1 100%;min-width:0}
+  .photo-ctrl .btn-primary,.photo-res-actions .btn-link{width:100%;min-height:40px}
+  .exgrid{grid-template-columns:1fr}
+  .rowline .fld,.fld.grow{width:100%;min-width:0}
+  .rowline input,.rowline select,.optional-field input{width:100% !important}
+  .withbtn input{width:auto !important;flex:1;min-width:0}
+  .row img{height:auto;max-width:100%;max-height:340px}
+  .kpi div{min-width:120px;max-width:100%;flex:1 1 130px;padding:7px 10px;overflow-wrap:break-word}
+  .kpi b{font-size:17px}
+  .optional-field input{display:block;margin-top:4px}
+  #viewer{height:320px}
+ }
+ .badge-real{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:10px;background:#e4f7ee;color:#116142;border:1px solid #a9dfc4;font-weight:600;max-width:100%;white-space:normal;word-break:break-word}
  #fs{display:none;position:fixed;inset:0;background:#0006;z-index:50}
- #fs .box{background:#fff;max-width:780px;margin:6vh auto;border-radius:10px;overflow:hidden;box-shadow:0 10px 36px #0004}
+ #fs .box{background:#fff;width:calc(100% - 20px);max-width:780px;margin:6vh auto;border-radius:10px;overflow:hidden;box-shadow:0 10px 36px #0004}
  #fs .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid #e3e9ef}
  #fs .bar input{flex:1;font-size:12px;color:#52606c;width:auto;background:#f7fafc}
  #fslist{max-height:52vh;overflow:auto}
@@ -67,19 +159,94 @@
 <header>
  <h1>坡镜智安 SlopeVision <small>— 低成本视觉三维感知与边坡全天候失稳预警系统</small></h1>
  <div class="hdr-links">
-  <a class="recon" href="/recon">60fps 3D 重建浏览器 →</a>
+  <a class="recon" href="/recon">实拍三维模型 →</a>
   <a class="real" href="/live?src=dccrp">户外 RTK 实测看板 →</a>
   <a href="/live">实时监测看板 →</a>
  </div>
 </header>
 <main>
-<div class="card">
- <h3>轨道一：多时相三维冲刷量测示范样例 <span id="health" class="subhint"></span></h3>
+<section class="card hero-card" id="photoReconCard">
+ <div class="hero-top">
+  <h2>用手机照片重建三维坡面</h2>
+  <span id="photoHealth" class="pill">准备中…</span>
+ </div>
+ <p class="hero-lead">
+  从不同角度拍下同一处坡面，把 <b>8–12 张</b>照片传到电脑。VGGT 会重建点云，并为连续坡面生成带实拍纹理的三维网格。
+ </p>
+
+ <input id="photoInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple hidden>
+ <div id="photoDrop" class="dropzone" tabindex="0" role="region" aria-label="多视图照片上传区">
+  <div class="dropzone-actions">
+   <button type="button" id="photoPickBtn" onclick="$('photoInput').click()">选择多张照片</button>
+   <button type="button" id="photoClearBtn" class="ghost" onclick="clearPhotos()" disabled>清空</button>
+   <a href="/recon" style="color:#145c79;font-weight:600;text-decoration:none">查看实拍土槽 ↗</a>
+  </div>
+  <div class="dropzone-tip">支持拖拽或追加 · JPG/PNG（HEIC 须转 JPEG）· 单张 ≤ 20 MiB · 总计 ≤ 120 MiB</div>
+ </div>
+
+ <div class="photo-meta">
+  <span id="photoCount">尚未选择照片（需 3–24 张，建议 8–12 张）</span>
+  <span id="photoSize" class="subhint">0.00 / 120 MiB</span>
+ </div>
+ <div id="photoNotice" class="photo-notice" role="status"></div>
+ <div id="photoGrid" class="photo-grid"></div>
+
+ <div class="photo-ctrl">
+  <label class="fld" for="photoBackend">重建方式
+   <select id="photoBackend" onchange="syncPhotoControls()">
+    <option value="vggt">VGGT-1B · 快速重建（最多 12 张）</option>
+    <option value="colmap">COLMAP · 多视图匹配</option>
+   </select>
+  </label>
+  <button type="button" id="bPhotoRecon" class="btn-primary" onclick="runPhotoRecon()" disabled>▶ 开始三维重建</button>
+ </div>
+
+ <div id="photoStatusWrap" class="photo-status">
+  <div class="photo-stage">
+   <span id="photoStage">准备中…</span>
+   <span id="photoElapsed" class="subhint"></span>
+  </div>
+  <div id="photoBar" class="pbar"><i></i></div>
+  <div id="photoErr" class="photo-err"></div>
+  <div id="photoResult" class="photo-res">
+   <div class="kpi green" id="photoResKpi"></div>
+   <div class="photo-res-actions">
+    <a id="photoOpenRecon" class="btn-link recon-go" href="/recon" target="_blank" rel="noopener">打开 3D 浏览 ↗</a>
+    <a id="photoDownloadHtml" class="btn-link html-dl" href="#" download>⬇ 下载离线 HTML</a>
+    <a id="photoDownloadPly" class="btn-link ply-dl" href="#" download>⬇ 下载点云 PLY</a>
+   </div>
+   <p class="photo-res-note">
+    本次重建显示相对形状。如需测量冲刷深度和体积，请使用 <a href="#sec-multiepoch" style="color:#14523a;font-weight:600">有标志多期 COLMAP 校核</a>。
+   </p>
+  </div>
+  <details id="photoLogDetails" class="photo-log-wrap">
+   <summary>查看实时处理日志</summary>
+   <pre id="photoLog">ready</pre>
+  </details>
+ </div>
+
+ <div class="guide-grid" id="photoGuide">
+  <div class="guide-item"><b>1. 沿坡面走动拍摄</b>用同一支镜头，保持相邻照片重叠约 70%。从左、中、右补拍沟壁与坡脚。</div>
+  <div class="guide-item"><b>2. 在电脑上重建</b>照片在本机处理。拖动查看坡面起伏，切换纹理和点云，或保存离线模型。</div>
+  <div class="guide-item"><b>3. 量测冲刷变化</b>单组照片显示相对形状。要测深度和体积，请布设固定标志，分两期拍摄。</div>
+ </div>
+
+ <div class="quick-nav">
+  <span>更多输入与验证</span>
+  <a href="#sec-multiepoch">有标志多期 / 航拍（COLMAP 校核）</a>
+  <a href="#sec-flow">固定机位视频光流</a>
+  <a href="#sec-examples">示范样例</a>
+  <a href="#dccrpCard">户外 RTK 验证</a>
+ </div>
+</section>
+
+<div class="card" id="sec-examples">
+ <h3>多时相冲刷量测示例</h3>
  <div class="exgrid" id="examples">加载中…</div>
 </div>
 
-<div class="card">
- <h3>处理自己的多时相照片 <span class="subhint">COLMAP+SGBM 纯 CPU 全坡面毫米级量测 / VGGT 快速普查</span></h3>
+<div class="card" id="sec-multiepoch">
+ <h3>多期照片量测 <span class="subhint">选择地面或航拍照片目录，并提供标志坐标文件 layout.json</span></h3>
  <div class="rowline">
   <label class="fld grow">照片目录
     <span class="withbtn">
@@ -90,8 +257,8 @@
  </div>
  <div class="rowline">
   <label class="fld">布局文件 <input id="layout" value="layout.json" style="width:300px" onchange="inspectPhotos()" title="layout.json"></label>
-  <label class="fld">重建后端
-   <select id="backend"><option value="colmap">COLMAP+SGBM (CPU, 推荐量测)</option><option value="vggt">VGGT-1B (GPU, 快速普查, 默认 12 张)</option></select>
+  <label class="fld">重建方式
+   <select id="backend"><option value="colmap">COLMAP + SGBM · 多期量测</option><option value="vggt">VGGT-1B · 快速重建（最多 12 张）</option></select>
   </label>
   <button id="bReal" onclick="runReal()">▶ 处理实拍照片</button>
  </div>
@@ -105,7 +272,7 @@
 <div id="out" style="display:none">
  <div class="card" id="exbanner" style="display:none"></div>
  <div class="card" id="warn" style="background:#ffe9e9;border-left:5px solid #d33"></div>
- <div class="card"><h3>多时相量测摘要 <span id="risk"></span> <a id="rep" target="_blank" style="font-size:13px">打开完整报告</a> <a id="board" target="_blank" style="font-size:13px;margin-left:10px">监测看板</a> <a id="v3d" target="_blank" style="font-size:13px;margin-left:10px;color:#0284c7;font-weight:600">60fps WebGL2 3D 浏览 ↗</a></h3><div class="kpi" id="kpi"></div></div>
+ <div class="card"><h3>多时相量测摘要 <span id="risk"></span> <a id="rep" target="_blank" style="font-size:13px">打开完整报告</a> <a id="board" target="_blank" style="font-size:13px;margin-left:10px">监测看板</a> <a id="v3d" target="_blank" style="font-size:13px;margin-left:10px;color:#0284c7;font-weight:600">三维模型浏览 ↗</a></h3><div class="kpi" id="kpi"></div></div>
  <div class="card"><h3>三维点云 (按时相切换) <span id="ctip" class="subhint"></span></h3>
   <label>时相 <input type="range" id="tslider" min="0" max="0" value="0" style="width:260px"> <span id="tlabel"></span></label>
   <label style="margin-left:14px">着色
@@ -124,8 +291,8 @@
  <div class="card"><h3>冲沟明细</h3><div id="gl"></div></div>
 </div>
 
-<div class="card">
- <h3>轨道二：固定机位高频位移反演 <span class="subhint">ArUco RANSAC 正射稳像 + 局部 Z-score 光度归一化 + 双帧梯度/前后向一致性遮挡门控</span></h3>
+<div class="card" id="sec-flow">
+ <h3>轨道二：固定机位高频位移反演（视频 / 图像序列） <span class="subhint">ArUco RANSAC 正射稳像 + 局部 Z-score 光度归一化 + 双帧梯度/前后向一致性遮挡门控</span></h3>
  <div class="rowline" style="margin-top:4px">
   <button class="teal" onclick="runFlowDemo(true,'znorm',1.5)">▶ 降雨压力演示：升级 znorm + FB 门控</button>
   <button class="warnbtn" onclick="runFlowDemo(true,'raw',null)">▶ 消融对比：原版 raw 光流（无门控）</button>
@@ -157,7 +324,7 @@
  <div class="kpi green" id="dccrpKpi">加载实测指标中…</div>
  <div class="twocol">
   <div>
-   <table id="dccrpTable" style="margin-bottom:10px"></table>
+   <div class="tbl-wrap"><table id="dccrpTable" style="margin-bottom:10px"></table></div>
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <a href="/live?src=dccrp"><button class="teal" type="button">打开 3D 户外 RTK 实测看板 →</button></a>
     <button id="btnDccrpRun" class="ghost" onclick="runDccrpLive()" style="display:none">▶ 现场重跑 65 点 RTK 实测核验</button>
@@ -184,11 +351,296 @@
 </main>
 <script src="/assets/plotly.min.js"></script>
 <script>
-let JID=null, RES=null, EX=null;
+let JID=null, RES=null, EX=null, JOB_BUSY=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const busy=f=>document.querySelectorAll('button').forEach(b=>{if(!b.dataset.na)b.disabled=f});
-fetch('/api/health').then(r=>r.json()).then(h=>$('health').textContent=`GPU: ${h.gpu||'none'} | VGGT: ${h.vggt_installed?'已安装':'未安装'} | COLMAP: ${h.colmap_installed?'已安装':'未安装'}`);
+const busy=f=>{
+  JOB_BUSY=f;
+  document.querySelectorAll('button').forEach(b=>{if(!b.dataset.na)b.disabled=f});
+  if(typeof syncPhotoControls==='function')syncPhotoControls();
+};
+const HEALTH={checked:false,vggt:false,colmap:false};
+fetch('/api/health').then(r=>r.json()).then(h=>{
+  applyHealthToPhotoCard(h);
+}).catch(()=>{
+  const ph=$('photoHealth');
+  if(ph){ph.textContent='后端连接异常，请稍后重试';ph.className='pill red';}
+});
+
+/* ---- 首屏：手机多视图照片快速重建（POST /api/recon/photos） ---- */
+const PHOTO_MIN=3, PHOTO_MAX=24, PHOTO_VGGT_AUTO=12;
+const PHOTO_MAX_FILE=20*1024*1024, PHOTO_MAX_TOTAL=120*1024*1024;
+let PHOTO_ITEMS=[]; // [{key, file, url, tooBig}]
+let PHOTO_TIMER=null, PHOTO_START_TS=0;
+
+function fmtMiB(bytes){
+  if(bytes<1024*1024)return (bytes/1024).toFixed(0)+' KiB';
+  return (bytes/(1024*1024)).toFixed(2)+' MiB';
+}
+function isAllowedPhoto(file){
+  const nm=file.name||'';
+  const tp=(file.type||'').toLowerCase();
+  const hasExt=/\.[^.]+$/.test(nm);
+  const extOk=/\.(jpe?g|png)$/i.test(nm);
+  const typeOk=!tp||tp==='image/jpeg'||tp==='image/jpg'||tp==='image/png';
+  return hasExt?(extOk&&typeOk):(tp==='image/jpeg'||tp==='image/jpg'||tp==='image/png');
+}
+function applyHealthToPhotoCard(h){
+  HEALTH.checked=true;
+  HEALTH.vggt=Boolean(h.gpu&&h.vggt_installed);
+  HEALTH.colmap=Boolean(h.colmap_installed);
+  const sel=$('photoBackend'), ph=$('photoHealth');
+  const optV=sel.querySelector('option[value="vggt"]');
+  const optC=sel.querySelector('option[value="colmap"]');
+  optV.disabled=!HEALTH.vggt;
+  optC.disabled=!HEALTH.colmap;
+  if(HEALTH.vggt||HEALTH.colmap){
+    sel.value=HEALTH.vggt?'vggt':'colmap';
+    ph.className='pill green';
+    ph.textContent='可以开始重建';
+  }else{
+    ph.className='pill red';
+    ph.textContent='重建服务暂不可用';
+  }
+  syncPhotoControls();
+}
+function validatePhotos(){
+  const n=PHOTO_ITEMS.length;
+  const total=PHOTO_ITEMS.reduce((a,it)=>a+it.file.size,0);
+  const oversize=PHOTO_ITEMS.filter(it=>it.tooBig);
+  const errs=[];
+  if(n<PHOTO_MIN)errs.push(`至少需 ${PHOTO_MIN} 张照片（建议 8–12 张，当前 ${n} 张）`);
+  if(n>PHOTO_MAX)errs.push(`最多支持 ${PHOTO_MAX} 张（当前 ${n} 张，请移除 ${n-PHOTO_MAX} 张）`);
+  if(oversize.length)errs.push(`有 ${oversize.length} 张超过单张 20 MiB：${oversize.slice(0,3).map(x=>x.file.name).join('、')}`);
+  if(total>PHOTO_MAX_TOTAL)errs.push(`总大小 ${fmtMiB(total)} 超过 120 MiB 上限，请移除部分照片`);
+  return {n,total,oversize,errs,ok:errs.length===0};
+}
+function renderPhotoList(extraSkipMsg){
+  const v=validatePhotos();
+  const cntEl=$('photoCount'), szEl=$('photoSize'), grid=$('photoGrid');
+  if(v.n===0){
+    cntEl.innerHTML='尚未选择照片（需 3–24 张，建议 8–12 张）';
+  }else{
+    const cls=v.ok?'ok':'bad';
+    cntEl.innerHTML=`已选 <b class="${cls}">${v.n} / ${PHOTO_MAX}</b> 张照片`;
+  }
+  szEl.textContent=`${(v.total/(1024*1024)).toFixed(2)} / 120 MiB`;
+  szEl.className='subhint'+(v.total>PHOTO_MAX_TOTAL?' bad':'');
+  grid.innerHTML=PHOTO_ITEMS.map((it,idx)=>`
+    <div class="pitem${it.tooBig?' invalid':''}" title="${esc(it.file.name)} (${fmtMiB(it.file.size)})">
+     <img src="${it.url}" alt="照片 ${idx+1}" loading="lazy">
+     <span class="pidx">#${idx+1}</span>
+     <button type="button" class="prm" aria-label="移除第 ${idx+1} 张" onclick="removePhoto(${idx})">×</button>
+     <div class="pcap"><span class="pnam">${esc(it.file.name)}</span><span class="psz">${it.tooBig?'超20M':fmtMiB(it.file.size)}</span></div>
+    </div>`).join('');
+  syncPhotoControls(extraSkipMsg);
+}
+function syncPhotoControls(extraSkipMsg){
+  const v=validatePhotos();
+  const sel=$('photoBackend');
+  const backend=sel?sel.value:'vggt';
+  const backendOk=!HEALTH.checked||(backend==='vggt'?HEALTH.vggt:HEALTH.colmap);
+  const notice=$('photoNotice');
+  if(extraSkipMsg&&!v.ok){
+    notice.className='photo-notice err';
+    notice.textContent='⚠ '+extraSkipMsg+'；'+v.errs.join('；');
+  }else if(extraSkipMsg){
+    notice.className='photo-notice warn';
+    notice.textContent=extraSkipMsg+(v.n>0?`（当前已选 ${v.n} 张，可继续追加或开始重建）`:'');
+  }else if(v.n===0){
+    notice.className='photo-notice';
+    notice.textContent='';
+  }else if(!v.ok){
+    notice.className='photo-notice err';
+    notice.textContent='⚠ '+v.errs.join('；');
+  }else if(!backendOk){
+    notice.className='photo-notice err';
+    notice.textContent='⚠ 当前重建方式不可用，请切换可用后端。';
+  }else if(backend==='vggt'&&v.n>PHOTO_VGGT_AUTO){
+    notice.className='photo-notice info';
+    notice.textContent=`✓ 已选 ${v.n} 张；VGGT 将自动均匀抽选最多 ${PHOTO_VGGT_AUTO} 张重建（切 COLMAP 可用全部）。`;
+  }else{
+    notice.className='photo-notice info';
+    notice.textContent=`✓ 已就绪（${v.n} 张 · ${fmtMiB(v.total)}），点击「开始三维重建」即可生成模型。`;
+  }
+  const canSubmit=!JOB_BUSY&&v.ok&&backendOk;
+  if($('bPhotoRecon'))$('bPhotoRecon').disabled=!canSubmit;
+  if($('photoClearBtn'))$('photoClearBtn').disabled=JOB_BUSY||v.n===0;
+  if($('photoPickBtn'))$('photoPickBtn').disabled=JOB_BUSY;
+  if(sel)sel.disabled=JOB_BUSY;
+  document.querySelectorAll('#photoGrid .prm').forEach(b=>{b.disabled=JOB_BUSY});
+}
+function addPhotoFiles(fileList){
+  if(!fileList||!fileList.length)return;
+  const skipped=[], dupes=[];
+  const seen=new Set(PHOTO_ITEMS.map(it=>it.key));
+  for(const f of Array.from(fileList)){
+    if(!isAllowedPhoto(f)){skipped.push(f.name||'未命名文件');continue}
+    const key=`${f.name}|${f.size}|${f.lastModified}`;
+    if(seen.has(key)){dupes.push(f.name);continue}
+    seen.add(key);
+    PHOTO_ITEMS.push({key,file:f,url:URL.createObjectURL(f),tooBig:f.size>PHOTO_MAX_FILE});
+  }
+  let msg='';
+  if(skipped.length)msg=`已忽略不支持格式（仅支持 JPG/PNG，HEIC 须先转 JPEG）：${skipped.slice(0,3).join('、')}${skipped.length>3?' 等 '+skipped.length+' 个':''}`;
+  else if(dupes.length)msg=`已跳过重复照片 ${dupes.length} 张`;
+  renderPhotoList(msg);
+}
+function removePhoto(idx){
+  if(JOB_BUSY)return;
+  const [it]=PHOTO_ITEMS.splice(idx,1);
+  if(it&&it.url)URL.revokeObjectURL(it.url);
+  renderPhotoList();
+}
+function clearPhotos(){
+  if(JOB_BUSY)return;
+  for(const it of PHOTO_ITEMS){if(it.url)URL.revokeObjectURL(it.url)}
+  PHOTO_ITEMS=[];
+  $('photoInput').value='';
+  renderPhotoList();
+}
+(function initPhotoDrop(){
+  const inp=$('photoInput'), dz=$('photoDrop');
+  if(!inp||!dz)return;
+  inp.addEventListener('change',()=>{addPhotoFiles(inp.files);inp.value='';});
+  ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();if(!JOB_BUSY)dz.classList.add('drag');}));
+  ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag');}));
+  dz.addEventListener('drop',e=>{if(!JOB_BUSY&&e.dataTransfer&&e.dataTransfer.files)addPhotoFiles(e.dataTransfer.files);});
+})();
+
+function parseApiError(text,status){
+  try{
+    const j=JSON.parse(text);
+    if(typeof j.detail==='string')return j.detail;
+    if(Array.isArray(j.detail))return j.detail.map(d=>d.msg||JSON.stringify(d)).join('；');
+    if(j.error)return String(j.error);
+  }catch(_){}
+  const clean=String(text||'').trim();
+  return clean?`请求失败 (HTTP ${status})：${clean.slice(0,220)}`:`请求失败 (HTTP ${status})`;
+}
+function setPhotoBar(pct,indet){
+  const bar=$('photoBar'), fill=bar.querySelector('i');
+  bar.classList.toggle('indet',Boolean(indet));
+  if(!indet)fill.style.width=Math.max(0,Math.min(100,pct))+'%';
+}
+function stopPhotoTimer(){
+  if(PHOTO_TIMER){clearInterval(PHOTO_TIMER);PHOTO_TIMER=null;}
+}
+function showPhotoError(msg){
+  stopPhotoTimer();
+  setPhotoBar(0,false);
+  $('photoStage').textContent='重建失败';
+  $('photoErr').style.display='block';
+  $('photoErr').textContent=msg;
+  $('photoLogDetails').open=true;
+  busy(false);
+}
+function runPhotoRecon(){
+  const v=validatePhotos();
+  if(!v.ok){syncPhotoControls();return}
+  const backend=$('photoBackend').value;
+  if(HEALTH.checked&&!(backend==='vggt'?HEALTH.vggt:HEALTH.colmap)){syncPhotoControls();return}
+  busy(true);
+  $('photoStatusWrap').style.display='block';
+  $('photoErr').style.display='none';
+  $('photoResult').style.display='none';
+  $('photoLog').textContent=`准备上传 ${v.n} 张照片（${fmtMiB(v.total)}），后端：${backend.toUpperCase()}…`;
+  $('photoStage').textContent=`正在上传 ${v.n} 张照片（0%）…`;
+  setPhotoBar(2,false);
+  PHOTO_START_TS=Date.now();
+  stopPhotoTimer();
+  PHOTO_TIMER=setInterval(()=>{
+    const sec=((Date.now()-PHOTO_START_TS)/1000).toFixed(0);
+    $('photoElapsed').textContent=`已用时 ${sec} s`;
+  },500);
+
+  const fd=new FormData();
+  for(const it of PHOTO_ITEMS)fd.append('files',it.file,it.file.name);
+  fd.append('backend',backend);
+
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/recon/photos',true);
+  xhr.upload.onprogress=e=>{
+    if(e.lengthComputable&&e.total>0){
+      const p=Math.round((e.loaded/e.total)*100);
+      $('photoStage').textContent=`正在上传 ${v.n} 张照片（${p}%）…`;
+      setPhotoBar(Math.max(5,Math.min(35,Math.round(p*0.35))),false);
+    }
+  };
+  xhr.onerror=()=>showPhotoError('网络上传失败，请检查与服务的连接后重试。');
+  xhr.onload=()=>{
+    if(xhr.status<200||xhr.status>=300){
+      showPhotoError(parseApiError(xhr.responseText,xhr.status));
+      return;
+    }
+    let data=null;
+    try{data=JSON.parse(xhr.responseText);}catch(_){}
+    if(!data||!data.id){showPhotoError('服务端未返回有效任务 ID');return}
+    JID=data.id;
+    $('photoStage').textContent=`上传完成，正在使用 ${backend==='vggt'?'VGGT-1B':'COLMAP'} 重建三维模型…`;
+    setPhotoBar(40,true);
+    pollPhotoJob(JID,backend,0);
+  };
+  xhr.send(fd);
+}
+async function pollPhotoJob(jid,backend,retry){
+  try{
+    const r=await fetch('/api/jobs/'+encodeURIComponent(jid));
+    if(!r.ok){
+      const txt=await r.text();
+      showPhotoError(parseApiError(txt,r.status));
+      return;
+    }
+    const j=await r.json();
+    const lines=Array.isArray(j.log)?j.log:[];
+    $('photoLog').textContent=(j.status||'')+'\n'+lines.join('\n');
+    $('photoLog').scrollTop=1e9;
+    if(j.status==='done'){
+      stopPhotoTimer();
+      const sec=((Date.now()-PHOTO_START_TS)/1000).toFixed(1);
+      $('photoElapsed').textContent=`总耗时 ${sec} s`;
+      $('photoStage').textContent='✓ 三维重建完成';
+      setPhotoBar(100,false);
+      renderPhotoSuccess(jid,j.result||{},backend,sec);
+      busy(false);
+    }else if(j.status==='error'){
+      showPhotoError(j.error||'重建过程发生错误，请展开日志查看详情。');
+    }else{
+      const bLabel=backend==='vggt'?'VGGT-1B':'COLMAP';
+      $('photoStage').textContent=j.status==='queued'?'排队等待计算资源…':`正在使用 ${bLabel} 重建三维模型…`;
+      setTimeout(()=>pollPhotoJob(jid,backend,0),900);
+    }
+  }catch(e){
+    if(retry<3){setTimeout(()=>pollPhotoJob(jid,backend,retry+1),1200);}
+    else{showPhotoError('轮询任务状态失败：'+String(e));}
+  }
+}
+function renderPhotoSuccess(jid,res,backend,sec){
+  const k=(a,b)=>`<div>${a}<b>${b}</b></div>`;
+  const pts=res.n_points!=null?Number(res.n_points).toLocaleString():'—';
+  const cams=res.n_cameras!=null?`${res.n_cameras} 张`:'—';
+  const bName=backend==='vggt'?'VGGT-1B':'COLMAP';
+  $('photoResKpi').innerHTML=
+    k('预览点数',pts)+
+    k('参与照片',cams)+
+    k('重建方式',bName)+
+    k('总耗时',`${sec} s`);
+  const reconUrl='/recon?job='+encodeURIComponent(jid);
+  const htmlName=res.viewer3d_html||'viewer3d.html';
+  const htmlUrl='/api/jobs/'+encodeURIComponent(jid)+'/file/'+encodeURIComponent(htmlName);
+  const plyName=res.ply||'cloud.ply';
+  const plyUrl='/api/jobs/'+encodeURIComponent(jid)+'/file/'+encodeURIComponent(plyName);
+  const openEl=$('photoOpenRecon'), htmlEl=$('photoDownloadHtml'), dlEl=$('photoDownloadPly');
+  openEl.href=reconUrl;
+  openEl.textContent='打开 3D 浏览 ↗';
+  if(htmlEl){
+    htmlEl.href=htmlUrl;
+    htmlEl.setAttribute('download',`slopevision-${jid}.html`);
+  }
+  dlEl.href=plyUrl;
+  dlEl.setAttribute('download',`slopevision-${jid}.ply`);
+  $('photoResult').style.display='block';
+}
 (function(){const q=new URLSearchParams(location.search);const r=q.get('root');
   if(r){$('root').value=r;if(q.get('layout'))$('layout').value=q.get('layout');if(q.get('backend'))$('backend').value=q.get('backend');inspectPhotos()}})();
 fetch('/api/examples').then(r=>r.json()).then(list=>{
@@ -196,7 +648,7 @@ fetch('/api/examples').then(r=>r.json()).then(list=>{
     const th=e.photos?'<div class="thumbs">'+Object.entries(e.photos).slice(0,2).flatMap(([ep,fs])=>fs.slice(0,1).map(f=>
       `<img title="${esc(ep)}" src="/api/examples/${e.id}/photo/${encodeURIComponent(ep)}/${encodeURIComponent(f)}">`)).join('')+'</div>':'';
     return `<div class="ex" id="ex_${e.id}"><h4>${esc(e.title)}</h4>
-      <div><span class="tag ${e.kind==='photos'?'photo':''}">${e.kind==='photos'?'照片输入':'模拟数据'}</span><span class="meta">${esc(e.eta)}</span></div>
+      <div><span class="tag ${e.kind==='photos'||e.kind==='real'?'photo':''}">${e.kind==='real'?'真实实测':(e.kind==='photos'?'照片输入':'模拟数据')}</span><span class="meta">${esc(e.eta)}</span></div>
       ${th}<p>${esc(e.desc)}</p><p class="meta">演示重点：${esc(e.shows)}</p>
       ${e.available?'':`<div class="na">暂不可用：${esc(e.why)}</div>`}
       <button ${e.available?'':'disabled data-na="1"'} onclick="runExample('${e.id}')">▶ 运行此样例</button></div>`}).join('')});

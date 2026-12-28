@@ -40,7 +40,7 @@ if ($Tier -eq 'Serve') {
 }
 
 # L0: Fast deterministic unit tests (< 5s, pure CPU)
-Invoke-Step 'L0-unittest' @('-m', 'unittest', 'test_visual_semantic.py', 'test_upgrades.py')
+Invoke-Step 'L0-unittest' @('-m', 'unittest', 'test_visual_semantic.py', 'test_upgrades.py', 'test_viewer3d.py', 'test_phone_input.py', 'test_photo_recon.py')
 
 if ($Tier -in @('L1', 'L2')) {
   # L1: Synthetic full pipeline + drift ablation + rainfall stress optical flow (~30s, pure CPU)

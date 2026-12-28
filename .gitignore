@@ -16,6 +16,9 @@
 *.ply
 *.npz
 !examples/rendered_close/truth.npz
+!examples/real_erosion_walnut/walnut_dems_10mm.npz
+!examples/real_erosion_walnut/run1_steep/T*.npz
+!examples/real_erosion_walnut/run3_gentle/T*.npz
 
 # Python
 __pycache__/

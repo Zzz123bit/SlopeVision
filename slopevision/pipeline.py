@@ -8,6 +8,9 @@ from .config import make_config
 def prepare_epoch(ep, cfg, baseline_board=None):
     """ep: {name, time_h, points, markers, colors?, conf?, cameras?}. Returns epoch dict with 'board' points."""
     P, info, (s, R, t) = align.align_to_board(ep["points"], ep["markers"], cfg["markers"], return_xform=True)
+    if ep.get("backend") == "vggt" and cfg.get("marker_dict") == "METASHAPE_CIRCULAR":
+        votes = ep.get("marker_views", {})
+        info["repeated_markers"] = sum(votes.get(k, 0) >= 2 for k in ep["markers"] if str(k) in cfg["markers"])
     cams = align.transform_cameras(ep.get("cameras"), s, R, t)
     col = ep.get("colors")
     conf = ep.get("conf")
@@ -25,6 +28,8 @@ def prepare_epoch(ep, cfg, baseline_board=None):
     prepared = {"name": ep["name"], "time_h": ep.get("time_h"), "board": Pc, "align": info, "colors": colc,
                 "conf": confc, "cameras": cams, "backend": ep.get("backend"),
                 "infer_sec": ep.get("infer_sec"), "peak_gb": ep.get("peak_gb")}
+    if ep.get("views"):
+        prepared.update(views=ep["views"], view_keep=keep)
     if "visual_labels" in ep or "visual_views" in ep:
         labels, views = np.asarray(ep.get("visual_labels")), np.asarray(ep.get("visual_views"))
         if (labels.shape != (len(P),) or views.shape != (len(P),) or labels.dtype != np.uint8
@@ -82,7 +87,9 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
         say(f"change detection {prep[0]['name']} -> {prep[i]['name']}")
         reg_i = regs[i] or {}
         st_mask = reg_i.get("stable_mask") if not reg_i.get("skipped") else None
-        c = change.compare(dems[0], dems[i], cfg, stable_mask=st_mask)
+        c = change.compare(dems[0], dems[i], cfg,
+                           remove_global_offset=bool(cfg.get("remove_global_offset", True)),
+                           stable_mask=st_mask)
         c["zones"] = change.zone_stats(c, cfg, roi)
         c["labels"] = semantic.build_labels(c, cfg)
         c["fusion"] = semantic.fuse(c, c["labels"], cfg)
@@ -103,7 +110,9 @@ def run(epochs, user_cfg=None, out_dir="workspace/run", progress=None):
     for i in range(1, len(prep)):
         reg_i = regs[i] or {}
         st_mask = reg_i.get("stable_mask") if not reg_i.get("skipped") else None
-        c = change.compare(dems[i - 1], dems[i], cfg, stable_mask=st_mask if i == 1 else None)
+        c = change.compare(dems[i - 1], dems[i], cfg,
+                           remove_global_offset=bool(cfg.get("remove_global_offset", True)),
+                           stable_mask=st_mask if i == 1 else None)
         dt = None
         if prep[i]["time_h"] is not None and prep[i - 1]["time_h"] is not None:
             dt = prep[i]["time_h"] - prep[i - 1]["time_h"]

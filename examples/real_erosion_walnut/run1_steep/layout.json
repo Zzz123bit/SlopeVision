@@ -1,0 +1,42 @@
+{
+  "source": "USDA-ARS Walnut Gulch Soil Box Experiments (Zenodo 11478054, CC BY 4.0)",
+  "run": "Run1",
+  "markers": {
+    "0": [
+      0.0,
+      0.0,
+      0.6202
+    ],
+    "1": [
+      2.01,
+      0.0,
+      0.6122
+    ],
+    "2": [
+      2.01,
+      5.983,
+      -0.6126
+    ],
+    "3": [
+      0.0,
+      5.983,
+      -0.6046
+    ]
+  },
+  "config": {
+    "cell": 0.02,
+    "min_pts": 1,
+    "z_gate": 0.15,
+    "plane_gate": 0.08,
+    "roi_margin": 0.02,
+    "icp_refine": false,
+    "register_mode": "off",
+    "remove_global_offset": false,
+    "k_sigma": 0.0,
+    "min_thr": 0.005,
+    "min_region_area": 0.004,
+    "gully_min_len": 0.25,
+    "collapse_min_depth": 0.02,
+    "collapse_min_contrast": 0.012
+  }
+}

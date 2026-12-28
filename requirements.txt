@@ -1,5 +1,6 @@
 # Core pipeline (CPU)
 numpy<2
+Pillow
 scipy
 scikit-image
 opencv-python>=4.8      # needs cv2.aruco.ArucoDetector
