@@ -756,7 +756,6 @@ def render_viewer_html(
   <div class="sec" id="sec-scenes">
     <div class="sec-title">
       <span>场景与重建方式</span>
-      <button id="btn-cycle" style="padding:2px 7px;font-size:10.5px">▶ 场景轮播</button>
     </div>
     <div class="scene-tabs" id="scene-tabs"></div>
     <div class="kpi-grid" id="kpi-grid"></div>
@@ -799,9 +798,8 @@ def render_viewer_html(
       <button id="btn-frustums" class="active">相机视锥：开</button>
       <button id="btn-grid" class="active">米制网格：开</button>
       <button id="btn-markers" class="active emerald">标定框：开</button>
-      <button id="btn-spin">自动缓慢旋转</button>
       <button id="btn-topview">正射俯视</button>
-      <button id="btn-reset">重置默认视角</button>
+      <button id="btn-reset" style="grid-column:1/-1">重置默认视角</button>
     </div>
   </div>
 </div>
@@ -1080,7 +1078,7 @@ def render_viewer_html(
 
   const camState = {{ target: [0, 0, 0], yaw: -1.55, pitch: 0.58, dist: 1.8, flyGoal: null }};
   let confPct = 0, pointSize = 2.8, zScale = 1.0, colorMode = 0;
-  let showFrustums = true, showGrid = true, showMarkers = true, autoSpin = false, cycleTimer = null;
+  let showFrustums = true, showGrid = true, showMarkers = true;
   const panel = document.querySelector(".panel");
   panel.classList.add("compact");
   document.getElementById("toggle-panel").onclick = e => {{
@@ -1184,7 +1182,6 @@ def render_viewer_html(
       b.onclick = () => selectScene(idx, true);
       tabs.appendChild(b);
     }});
-    document.getElementById("btn-cycle").style.display = SCENES.length > 1 ? "" : "none";
   }}
 
   function selectScene(idx, keepCam = false) {{
@@ -1226,7 +1223,6 @@ def render_viewer_html(
 
     const dzBtn = document.getElementById("btn-cmode-dz");
     document.getElementById("btn-mesh").hidden = !sc.mesh;
-    document.getElementById("btn-cycle").hidden = SCENES.length < 2;
     showFrustums = s.showHelpers ?? !sc.mesh;
     showMarkers = showFrustums && !!s.markers.length;
     for (const [id, label, on] of [["btn-frustums","相机视锥",showFrustums],
@@ -1286,8 +1282,6 @@ def render_viewer_html(
           pitch: Math.asin(Math.max(-0.98, Math.min(0.98, dz / d))),
           dist: d,
         }};
-        autoSpin = false;
-        document.getElementById("btn-spin").classList.remove("active");
       }};
       strip.appendChild(div);
     }});
@@ -1328,27 +1322,13 @@ def render_viewer_html(
     e.target.classList.toggle("active", showMarkers);
     e.target.textContent = `标定框：${{showMarkers ? "开" : "关"}}`;
   }};
-  document.getElementById("btn-spin").onclick = e => {{
-    autoSpin = !autoSpin;
-    e.target.classList.toggle("active", autoSpin);
-  }};
   document.getElementById("btn-topview").onclick = () => {{
     const sc = SCENES[curIdx];
     camState.flyGoal = {{ target: [sc.cx, sc.cy, sc.cz], yaw: -Math.PI / 2, pitch: 1.50, dist: sc.spanXY * 1.45 * fitWidth() }};
-    autoSpin = false; document.getElementById("btn-spin").classList.remove("active");
   }};
   document.getElementById("btn-reset").onclick = () => {{
     setDefaultCamera(false);
     document.querySelectorAll(".cam-item").forEach(el => el.classList.remove("active"));
-  }};
-  document.getElementById("btn-cycle").onclick = e => {{
-    if (cycleTimer) {{
-      clearInterval(cycleTimer); cycleTimer = null;
-      e.target.classList.remove("active"); e.target.textContent = "▶ 场景轮播";
-    }} else if (SCENES.length > 1) {{
-      e.target.classList.add("active"); e.target.textContent = "⏸ 停止轮播";
-      cycleTimer = setInterval(() => selectScene((curIdx + 1) % SCENES.length, true), 1800);
-    }}
   }};
 
   // Matrix math
@@ -1539,7 +1519,6 @@ def render_viewer_html(
     if (keys.has("e")) camState.target[2] += spd;
     if (keys.has("q")) camState.target[2] -= spd;
 
-    if (autoSpin) camState.yaw += 0.0045;
     if (camState.flyGoal) {{
       const g = camState.flyGoal, a = 0.12;
       for (let i = 0; i < 3; i++) camState.target[i] += (g.target[i] - camState.target[i]) * a;

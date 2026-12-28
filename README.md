@@ -17,9 +17,7 @@
 | **[多视图 3D 浏览器](https://zzz123bit.github.io/SlopeVision/demo-recon3d.html)** | [Cryolab Ex61](https://doi.org/10.5281/zenodo.13364645) 土槽（Canon EOS 600D，CC BY 4.0）、[Wietrznia 岩坡](https://github.com/merkato/odm_wietrznia)（15 张 DJI 航片，MIT）和 [USDA 降雨土箱](https://doi.org/10.5281/zenodo.11478054)（激光高程，CC BY 4.0） | 首个场景用 12 张实拍照片和 VGGT-1B 重建土槽。旋转查看纹理网格，切到点云检查覆盖，点击缩略图回到拍摄机位。第二个场景展示 COLMAP 两期冲淤差值 ΔZ。另有两种后端的航拍岩坡和 USDA 降雨冲刷场景。 |
 | **[真实土槽量测报告](https://zzz123bit.github.io/SlopeVision/demo-photos.html)** | Cryolab Ex61 冲刷前后各 23 张照片，6 枚环形编码标志 | COLMAP + SGBM 两期共同覆盖 99.2%，稳定区噪声 1.20 mm。矩形分析区内估计冲刷体积 **299.9 ± 2.3 cm³**。文献的 **356 cm³** 覆盖全坡，统计范围不同。 |
 | 真实降雨坡度对比（#erosion） | **USDA-ARS Walnut Gulch 真实降雨土箱**（CC BY 4.0），20% 陡坡 Run 1 vs 5% 缓坡 Run 3 | 用三维实体剖切块并排对比 20% 陡坡强冲刷（0→9.27 h，182.6 L / 249 kg，最大下切 44.1 mm）与 5% 缓坡早期细沟和局部堆积（0→2.35 h，24.4 L / 38 kg，抬升 >3 mm 占 6.1%）。 |
-| **真实降雨冲刷三维报告（[demo-real-erosion.html](https://zzz123bit.github.io/SlopeVision/demo-real-erosion.html)）** | **USDA-ARS Walnut Gulch Run 1 真实激光实测**（20% 陡坡，4 个时相，0→9.27 h） | 转动 2.0×6.1 m 真实降雨土箱坡面、切换 4 个实测时相、查看细沟与冲淤热图。20 mm 网格流水线复算净流失 184.9 L（原生 5 mm 全区 182.6 L，出口实测集沙 249 kg）；另保留 `demo-standard.html` 合成基线报告供对照。 |
-| SlopeWatch 分割报告（#demos） | 两期渲染土箱照片，COLMAP + SGBM | 查看投影到高程网格的分割图，以及各识别类别的面积和冲淤体积。 |
-| 静态图表报告（#demos） | 早期合成样例 | 查看平面变化图、剖面和时序曲线，适合打印或三维视图加载困难时使用。 |
+| **真实降雨冲刷三维报告（[demo-real-erosion.html](https://zzz123bit.github.io/SlopeVision/demo-real-erosion.html)）** | **USDA-ARS Walnut Gulch Run 1 真实激光实测**（20% 陡坡，4 个时相，0→9.27 h） | 转动 2.0×6.1 m 真实降雨土箱坡面、切换 4 个实测时相、查看细沟与冲淤热图。20 mm 网格流水线复算净流失 184.9 L（原生 5 mm 全区 182.6 L，出口实测集沙 249 kg）。 |
 | 验证进展（#validation） | 合成、渲染与四大真实公开数据集 | 四层证据链各自的结果与仍未完成的环节。 |
 
 这些单文件 HTML 可下载后离线打开，三维浏览器需要 WebGL2。处理新照片请启动[本地服务](#本地运行)。
@@ -99,7 +97,7 @@ python -m pip install -r requirements.txt
 | --- | --- |
 | `/` | 选取手机照片做单期重建，或选择带标志布局的多期目录量测冲刷。可先运行 Cryolab 土槽、USDA 降雨土箱等样例。 |
 | `/recon` | 浏览 VGGT 土槽、COLMAP 冲淤、岩坡航拍和 USDA 激光高程场景。也可直接指定本地照片目录重建并下载 PLY 点云和离线 HTML。 |
-| `/live` | 看模拟时序、固定机位光流回放（`?src=flow`）或 DCCRP 户外双目与 RTK 对比（`?src=dccrp`）。 |
+| `/live` | 默认查看 DCCRP 户外双目与 RTK 实测对比，也可切换至固定机位光流回放（`?src=flow`）。 |
 | `/docs` | 查看 REST API 的参数与返回值。 |
 
 只需浏览演示时可直接打开 `docs/demo-recon3d.html`。如需重建发布页，在 `release/*` 工作树单独运行以下命令，同一时间只运行一个 GPU 任务。
@@ -114,13 +112,7 @@ python bench/build_recon_demo.py   # 重新构建 docs/demo-recon3d.html 与 web
 
 ### 实时监测看板
 
-打开本地服务的 `/live` 页面（[演示片](docs/media/live-board-demo.mp4)，11 秒）。看板支持切换**三套数据源**：**模拟演示**（`slopevision/live.py` 合成）、**位移反演回放**（`slopevision.flow` 的 2D 反演结果，`/live?src=flow`）以及 **户外 RTK 实测（DCCRP）**（`/live?src=dccrp`，展示 Zenodo 21441791 真实自然边坡 6 期 CHCNAV i50 RTK 三维真值、双目平差反演点与实拍帧对标）。模拟演示这一源用 `slopevision/live.py` 生成的时间序列演示四块内容：三维土箱**实体块体**（封闭网格 + 光照，形变按相对初始形貌放大，冲刷越深土色越暗；可切换 VGGT 重建点云）、固定机位相机帧、累计冲刷云图与大字指标（U95 / 速率 / 体积）、随播放逐段生长的速率曲线与常驻预警条；右上角阶段条标出当前阶段。合成演示源明确标注“模拟演示 · 非实测”，户外实测源标注“第三方户外实测 · RTK 真值”。
-
-模拟演示的 01 面板可切换「重建块体」与「演化曲面」。`bench/live_recon.py` 在几个关键时刻渲染多视角照片，用 VGGT 重建彩色点云，对齐首帧后用平滑位移场插值。播放时展示预先算好的结果。演化曲面则按时相展示分析结果与降雨、树木、坡脚汇流等示意元素。
-
-```bash
-python bench/live_recon.py --epochs 0,30,60,90 --views 8    # 约 70 秒，重新生成关键帧
-```
+打开本地服务的 `/live` 页面，看板默认加载 **户外 RTK 实测（DCCRP）**（展示 Zenodo 21441791 真实自然边坡 6 期 CHCNAV i50 RTK 三维真值、双目平差反演点与实拍帧对标），并支持切换至 **位移反演回放**（`slopevision.flow` 的 2D 反演结果，`/live?src=flow`）。
 
 每次正式运行也会在 run 目录下写出 `board.html`：同一套看板布局，但四个面板全部由该次运行的逐期 DEM 与差分结果驱动（三维坡面按时相演化、高程变化图、变化云图、冲刷量与速率），并把结果风险等级与可信度告警显示在标题栏。它和 `report.html` 一样是自包含单文件，可离线打开；本地网页的结果摘要旁有「监测看板」入口。
 

@@ -120,34 +120,12 @@
           <div class="demo-content">
             <p class="sample-type">真实降雨实测 · USDA Run 1（20% 陡坡 · 4 期）</p>
             <h3>真实降雨冲刷三维报告</h3>
-            <p>基于 USDA-ARS Walnut Gulch 2.0×6.1 m 真实降雨土箱 4 期激光高程（0→9.27 h），20 mm 网格流水线复算净流失 184.9 L（原生 5 mm 全区 182.6 L，出口实测 249 kg）；拖动滑块查看逐期三维演化，另保留<a href="demo-standard.html">合成基线报告</a>供对照。</p>
+            <p>基于 USDA-ARS Walnut Gulch 2.0×6.1 m 真实降雨土箱 4 期激光高程（0→9.27 h），20 mm 网格流水线复算净流失 184.9 L（原生 5 mm 全区 182.6 L，出口实测 249 kg）；拖动滑块查看逐期三维演化。</p>
             <a class="text-link" href="demo-real-erosion.html" aria-label="打开真实降雨冲刷三维报告">打开真实冲刷报告 <span aria-hidden="true">↗</span></a>
           </div>
         </article>
-        <article class="demo-card">
-          <div class="demo-image demo-segmentation">
-            <img src="images/demo-slopewatch.png" alt="同一高程网格上的冲淤分布和 SlopeWatch 分割图" width="840" height="404" loading="lazy" decoding="async">
-          </div>
-          <div class="demo-content">
-            <p class="sample-type">渲染照片 · COLMAP + SGBM</p>
-            <h3>SlopeWatch 图像分割</h3>
-            <p>查看两期渲染照片的分割、共同覆盖区域和各类区域的冲刷与堆积体积。实拍坡面的分类精度仍待验证。</p>
-            <a class="text-link" href="demo-slopewatch.html" aria-label="打开 SlopeWatch 分割报告">打开报告 <span aria-hidden="true">↗</span></a>
-          </div>
-        </article>
-        <article class="demo-card">
-          <div class="demo-image demo-flat">
-            <img src="images/demo-flat.png" alt="静态报告中的冲刷指标表和变化分区图" width="760" height="427" loading="lazy" decoding="async">
-          </div>
-          <div class="demo-content">
-            <p class="sample-type">合成地形 · 静态图表</p>
-            <h3>静态图表报告</h3>
-            <p>浏览二维冲淤分区、坡面剖面和体积演化曲线。适合移动端快速预览和现场打印。</p>
-            <a class="text-link" href="demo-flat.html" aria-label="打开静态图表报告">打开报告 <span aria-hidden="true">↗</span></a>
-          </div>
-        </article>
       </div>
-      <h3 class="result-title">其他任务结果图</h3>
+      <h3 class="result-title">专项验证与诊断图</h3>
       <ul class="result-grid">
         <li><a href="images/light-erosion.png" aria-label="查看真实缓坡轻度冲刷（USDA 5%）高清图">
           <img src="images/light-erosion.webp" alt="" width="840" height="476" loading="lazy" decoding="async">
@@ -161,45 +139,36 @@
           <img src="images/calibration-confidence.webp" alt="" width="840" height="476" loading="lazy" decoding="async">
           <span>标定失败诊断</span>
         </a></li>
-        <li><a href="images/photos-vggt.png" aria-label="查看 VGGT 照片重建高清图">
-          <img src="images/photos-vggt.webp" alt="" width="840" height="476" loading="lazy" decoding="async">
-          <span>VGGT 渲染照片重建</span>
-        </a></li>
-        <li><a href="images/photos-colmap-sgbm.png" aria-label="查看 COLMAP + SGBM 照片重建高清图">
-          <img src="images/photos-colmap-sgbm.webp" alt="" width="840" height="476" loading="lazy" decoding="async">
-          <span>COLMAP + SGBM 渲染照片重建</span>
-        </a></li>
       </ul>
     </section>
 
     <section class="wrap section board-section" id="board" aria-labelledby="board-title">
       <div class="section-heading">
         <h2 id="board-title">实时监测看板</h2>
-        <p>用固定机位视频观察两次拍照之间的位移，也可查看双目图像的定位结果与 RTK 实测值。启动<a href="#run">本地服务</a>后，打开 <code>/live</code> 查看模拟演示，<code>/live?src=flow</code> 回放位移反演，<code>/live?src=dccrp</code> 查看户外实测对比。</p>
+        <p>用于观察两次多视图拍照之间的坡面位移与户外双目 RTK 实测对标。启动<a href="#run">本地服务</a>后，打开 <code>/live</code> 默认进入户外 RTK 实测看板（DCCRP），也可切换至 <code>/live?src=flow</code> 回放固定机位光流位移反演。</p>
       </div>
       <div class="board-layout">
         <figure class="board-video">
-          <video controls muted loop playsinline preload="metadata" poster="images/live-board-poster.jpg">
-            <source src="media/live-board-demo.mp4" type="video/mp4">
-            你的浏览器不支持内嵌视频，可<a href="media/live-board-demo.mp4">直接下载</a>。
-          </video>
-          <figcaption>录屏 11.5 秒，覆盖 0–90 s 降雨历时。模拟演示，非实测数据。另可切换「位移反演回放」（<code>/live?src=flow</code>，<a href="images/live-flow-mode.png">查看截图</a>）与「户外 RTK 实测（DCCRP）」（<code>/live?src=dccrp</code>，<a href="images/live-dccrp-mode.png">查看实测看板截图</a>）。</figcaption>
+          <a href="images/live-dccrp-mode.png" aria-label="查看户外 RTK 实测监测看板高清图">
+            <img src="images/live-dccrp-mode.png" alt="户外真实自然边坡实时监测看板（DCCRP，Zenodo 21441791），展示三维自然坡面与 13 根 CHCNAV RTK 测杆、右相机实拍、逐杆位移对标与多期演化曲线。" width="1440" height="860" loading="lazy" decoding="async" style="width:100%;height:auto;display:block;border-radius:8px">
+          </a>
+          <figcaption>户外自然边坡 6 期实测对标（Zenodo 21441791，CC BY 4.0）：65 个盲测 RTK 点三维定位 MAE 5.87 cm。另支持固定机位光流位移回放（<code>/live?src=flow</code>，<a href="images/live-flow-mode.png">查看光流模式截图</a>）。</figcaption>
         </figure>
         <div class="board-points">
           <article class="board-point">
-            <p class="sample-type">01 · 三维</p>
-            <h3>重建出来的块体</h3>
-            <p>高程场生成封闭实体块体（土面 + 岩壁，带光照），形变按相对初始形貌放大显示；另可切换 VGGT 重建点云（6 关键帧 + 位移场插值）。</p>
+            <p class="sample-type">01 · 户外实测</p>
+            <h3>双目 SIFT 对极 + RTK 真值对标</h3>
+            <p>三维草坡底图叠加 13 根真实 CHCNAV RTK 测杆位置与双目反演轨迹，仅用首期 14 点一次性标定即可在后 5 期 65 点盲测中保持 5.87 cm 3D 精度。</p>
           </article>
           <article class="board-point">
-            <p class="sample-type">02 · 反演</p>
-            <h3>相机图像 → 全场冲刷</h3>
-            <p>机位图像与累计冲刷云图并排对照，云图平滑插值；下方大字显示 U95 冲刷深度、瞬时速率与累计体积。</p>
+            <p class="sample-type">02 · 固定机位反演</p>
+            <h3>相机帧 → 全场位移云图</h3>
+            <p>ArUco RANSAC 正射稳像配合局部 Z-score 光度归一化与前后向一致性门控，压制降雨润湿与昼夜照度骤降带来的虚假位移（误报降幅 91.5%）。</p>
           </article>
           <article class="board-point">
-            <p class="sample-type">03 · 预警</p>
-            <h3>速率阈值与触发时刻</h3>
-            <p>速率曲线随播放逐段生长；“监测中”状态条常驻，超过示例阈值并持续 2 s 即切换红色告警（本样例 58.65 s）。</p>
+            <p class="sample-type">03 · 演化与预警</p>
+            <h3>逐期演化曲线与持续阈值判据</h3>
+            <p>同步展示 13 杆平均位移演化、U95 瞬时速率与持续阈值预警状态栏；正式多期任务也会在输出目录自动生成离线自包含 <code>board.html</code>。</p>
           </article>
         </div>
       </div>

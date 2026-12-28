@@ -160,8 +160,7 @@
  <h1>坡镜智安 SlopeVision <small>— 低成本视觉三维感知与边坡全天候失稳预警系统</small></h1>
  <div class="hdr-links">
   <a class="recon" href="/recon">实拍三维模型 →</a>
-  <a class="real" href="/live?src=dccrp">户外 RTK 实测看板 →</a>
-  <a href="/live">实时监测看板 →</a>
+  <a class="real" href="/live">户外 RTK 监测看板 →</a>
  </div>
 </header>
 <main>
@@ -241,8 +240,12 @@
 </section>
 
 <div class="card" id="sec-examples">
- <h3>多时相冲刷量测示例</h3>
+ <h3>真实实测与公开数据集示例</h3>
  <div class="exgrid" id="examples">加载中…</div>
+ <details id="benchExamplesWrap" style="display:none;margin-top:12px">
+  <summary style="cursor:pointer;font-size:13px;color:#52606c;font-weight:600">算法回归与合成基准样例（开发自测用）</summary>
+  <div class="exgrid" id="benchExamples" style="margin-top:10px"></div>
+ </details>
 </div>
 
 <div class="card" id="sec-multiepoch">
@@ -263,9 +266,12 @@
   <button id="bReal" onclick="runReal()">▶ 处理实拍照片</button>
  </div>
  <div id="pinspect" class="inspect">选择目录后，这里会列出每个时相的照片数与时相时刻，并做一次开工前检查。</div>
- <label class="optional-field" for="segmentation_model">SlopeWatch 分割模型（可选）
-   <input id="segmentation_model" placeholder="服务端的 segmentation.onnx 文件路径">
- </label>
+ <details style="margin-top:8px">
+  <summary style="cursor:pointer;font-size:12.5px;color:#52606c">高级选项（可选视觉分割模型）</summary>
+  <label class="optional-field" for="segmentation_model" style="margin-top:8px">SlopeWatch 分割模型（可选）
+    <input id="segmentation_model" placeholder="服务端的 segmentation.onnx 文件路径">
+  </label>
+ </details>
  <pre id="log">ready</pre>
 </div>
 
@@ -644,14 +650,24 @@ function renderPhotoSuccess(jid,res,backend,sec){
 (function(){const q=new URLSearchParams(location.search);const r=q.get('root');
   if(r){$('root').value=r;if(q.get('layout'))$('layout').value=q.get('layout');if(q.get('backend'))$('backend').value=q.get('backend');inspectPhotos()}})();
 fetch('/api/examples').then(r=>r.json()).then(list=>{
-  $('examples').innerHTML=list.map(e=>{
+  const renderCard=e=>{
     const th=e.photos?'<div class="thumbs">'+Object.entries(e.photos).slice(0,2).flatMap(([ep,fs])=>fs.slice(0,1).map(f=>
       `<img title="${esc(ep)}" src="/api/examples/${e.id}/photo/${encodeURIComponent(ep)}/${encodeURIComponent(f)}">`)).join('')+'</div>':'';
+    const isReal=e.id.startsWith('real_');
     return `<div class="ex" id="ex_${e.id}"><h4>${esc(e.title)}</h4>
-      <div><span class="tag ${e.kind==='photos'||e.kind==='real'?'photo':''}">${e.kind==='real'?'真实实测':(e.kind==='photos'?'照片输入':'模拟数据')}</span><span class="meta">${esc(e.eta)}</span></div>
+      <div><span class="tag ${e.kind==='photos'||e.kind==='real'?'photo':''}">${isReal?(e.kind==='photos'?'真实实拍':'真实实测'):(e.kind==='photos'?'渲染基准':'合成回归')}</span><span class="meta">${esc(e.eta)}</span></div>
       ${th}<p>${esc(e.desc)}</p><p class="meta">演示重点：${esc(e.shows)}</p>
       ${e.available?'':`<div class="na">暂不可用：${esc(e.why)}</div>`}
-      <button ${e.available?'':'disabled data-na="1"'} onclick="runExample('${e.id}')">▶ 运行此样例</button></div>`}).join('')});
+      <button ${e.available?'':'disabled data-na="1"'} onclick="runExample('${e.id}')">▶ 运行此样例</button></div>`;
+  };
+  const realList=list.filter(e=>e.id.startsWith('real_'));
+  const benchList=list.filter(e=>!e.id.startsWith('real_'));
+  $('examples').innerHTML=realList.map(renderCard).join('');
+  if(benchList.length){
+    $('benchExamples').innerHTML=benchList.map(renderCard).join('');
+    $('benchExamplesWrap').style.display='';
+  }
+});
 
 async function runExample(id){
   document.querySelectorAll('.ex').forEach(d=>d.classList.toggle('active',d.id==='ex_'+id));
