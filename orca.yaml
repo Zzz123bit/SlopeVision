@@ -1,0 +1,18 @@
+# SlopeVision Orca Workspace Config
+# Reference: AGENTS.md for tiered verification gates and dual-engine (Codex + Gemini/antigravity) rules.
+setupAgentStartupPolicy: wait-for-setup
+
+worktree:
+  # Share large read-only datasets (DCCRP, real soilbox photos, OPARA) without duplicating ~840 MB+ per worktree.
+  # Never share workspace/, output/, or bench/runs/ — those hold mutable per-branch artifacts.
+  sharedDirectories:
+    - data
+
+scripts:
+  setup: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/orca_setup.ps1
+  archive: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/orca_archive.ps1
+
+defaultTabs:
+  - title: Agent
+  - title: Verify
+    command: powershell -NoExit -ExecutionPolicy Bypass -File scripts/orca_shell_banner.ps1

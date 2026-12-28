@@ -46,3 +46,8 @@ Thumbs.db
 
 # 现场素材（不进仓库）
 /微信视频*.mp4
+
+# Orca local worktree runtime files
+.orca-port
+.env.orca.local
+
