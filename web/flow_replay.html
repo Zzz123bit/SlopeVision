@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>固定机位光流 · 合成基准回放</title>
+<script src="/assets/plotly.min.js"></script>
+<style>
+  :root{--navy:#142f40;--teal:#1f635d;--ink:#172d37;--mute:#5f7787;--line:#d9e2e8;
+        --red:#b3261e;--amber:#c47f17;--bg:#f4f7f9}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","Segoe UI",sans-serif}
+  header{background:#fff;border-bottom:2px solid var(--navy);padding:10px 22px;display:flex;
+         align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{margin:0;font-size:19px;color:var(--navy);letter-spacing:.3px}
+  header .sc{font-size:12px;color:var(--mute)}
+  header .right{margin-left:auto;display:flex;align-items:center;gap:12px}
+  header .t{font-size:17px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums}
+  header .tag{font-size:11.5px;font-weight:700;color:#8a1c15;background:#fdecea;border:1px solid #f0b6b0;
+              border-radius:3px;padding:3px 8px}
+  header .tag.real{color:#0f5a3c;background:#e6f6ee;border-color:#9dd8ba}
+  header .backlink{font-size:12px;color:var(--navy);text-decoration:none;border:1px solid var(--line);
+                   background:#f4f7f9;border-radius:4px;padding:4px 9px}
+  header .backlink.recon-cta{background:#0369a1;color:#fff;border-color:#0284c7;font-weight:700}
+  header .backlink.recon-cta:hover{background:#0284c7}
+  main{max-width:1480px;margin:12px auto 0;padding:0 16px 16px;display:grid;gap:12px;
+       grid-template-columns:1.42fr 1fr;grid-template-rows:auto auto}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:4px;padding:9px 12px 11px;position:relative}
+  .panel h2{margin:0 0 6px;font-size:15px;color:var(--navy);display:flex;gap:9px;align-items:baseline}
+  .panel h2 b{color:var(--navy);font-size:15px}
+  .panel h2 .hint{font-size:11.5px;color:var(--mute);font-weight:400}
+  #p1{grid-row:1/3}
+  #scene{width:100%;height:520px}
+  .stage{position:absolute;left:22px;bottom:14px;z-index:5}
+  .stage b{display:block;font-size:17px;color:var(--red);letter-spacing:.4px}
+  .stage span{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+  .camrow{display:flex;align-items:center;gap:8px}
+  .camwrap{position:relative;width:43%}
+  .camwrap img{width:100%;display:block;border:1px solid var(--line);border-radius:3px;background:#e9eef2}
+  .arrow{color:var(--navy);font-size:20px;font-weight:700}
+  #dodMap{width:57%;height:186px}
+  .kpis{display:flex;gap:10px;margin-top:8px}
+  .kpis .k{flex:1;background:#f6f9fb;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+  .kpis .k span{display:block;font-size:11px;color:var(--mute)}
+  .kpis .k b{font-size:20px;color:var(--navy);font-variant-numeric:tabular-nums}
+  .kpis .k b em{font-style:normal;font-size:11px;color:var(--mute);font-weight:400;margin-left:2px}
+  #chart{width:100%;height:214px}
+  .alertbar{margin-top:7px;font-size:12.5px;font-weight:700;border-radius:3px;padding:7px 10px;
+            background:#eef4f8;border:1px solid #cfe0ea;color:#33556b}
+  .alertbar.on{background:#fdecea;border-color:#f0b6b0;color:#8a1c15}
+  .alertbar.ok{background:#e6f6ee;border-color:#9dd8ba;color:#0f5a3c}
+  .ctrl{grid-column:1/3;display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);
+        border-radius:4px;padding:8px 12px}
+  .ctrl button{background:var(--teal);color:#fff;border:0;border-radius:4px;padding:6px 14px;font-size:13px;
+               cursor:pointer;font-weight:700}
+  .ctrl button.ghost{background:#eef3f8;color:var(--navy);border:1px solid var(--line)}
+  .ctrl input[type=range]{flex:1;accent-color:var(--teal)}
+  .ctrl .clock{font-size:12.5px;color:var(--navy);min-width:92px;font-weight:700}
+  .ctrl .spd{display:flex;gap:4px}
+  .ctrl .spd button{padding:4px 8px;font-size:12px;background:#eef3f8;color:var(--navy);
+                    border:1px solid var(--line);font-weight:400}
+  .ctrl .spd button.on{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:700}
+  .foot{grid-column:1/3;color:var(--mute);font-size:11.5px;text-align:left;padding:0 2px}
+  #load{position:fixed;inset:0;background:rgba(244,247,249,.94);display:flex;align-items:center;
+        justify-content:center;font-size:14px;color:var(--navy);z-index:50}
+</style></head>
+<body>
+<header>
+  <h1>固定机位光流位移反演</h1>
+  <span class="tag">合成基准回放</span>
+  <div class="right"><span class="t" id="tbig"></span>
+    <a class="backlink" href="/live">户外 RTK 实测看板</a>
+    <a class="backlink" href="/">巡检控制台</a></div>
+</header>
+<div id="load">正在加载光流合成基准…</div>
+<main>
+  <section class="panel" id="p1">
+    <h2>位移幅值曲面 (mm)</h2>
+    <div id="scene"></div>
+    <div class="stage"><b id="phase">正在加载…</b><span id="phaseSub"></span></div>
+  </section>
+
+  <section class="panel">
+    <h2>相机帧与位移场</h2>
+    <div class="camrow">
+      <div class="camwrap"><img id="cam" alt="camera view">
+      </div>
+      <span class="arrow">→</span>
+      <div id="dodMap"></div>
+    </div>
+    <div class="kpis">
+      <div class="k"><span id="k1lab">当期 U95 位移</span><b id="k_u95">0.0<em>mm</em></b></div>
+      <div class="k"><span>瞬时速率</span><b id="k_rate">0.00<em>mm/s</em></b></div>
+      <div class="k"><span id="k3lab">峰值位移</span><b id="k_ero">0.00<em>mm</em></b></div>
+    </div>
+    <div class="cammeta"><span>帧号 <b id="fno">E01</b></span><span>时刻 <b id="ft">0.0 s</b></span>
+      <span>色标 <b id="cbname">位移幅值 / mm</b></span></div>
+  </section>
+
+  <section class="panel">
+    <h2>U95 与位移速率</h2>
+    <div id="chart"></div>
+    <div class="alertbar" id="warn">正在加载合成基准…</div>
+  </section>
+
+  <div class="ctrl">
+    <button id="play">▶ 播放</button>
+    <button class="ghost" id="reset">⟲ 重置</button>
+    <span class="clock" id="clock"></span>
+    <input type="range" id="seek" min="0" max="5" value="0" step="1">
+    <span class="spd" id="spd"><button data-s="1">1×</button><button data-s="4" class="on">4×</button>
+      <button data-s="8">8×</button></span>
+  </div>
+  <div class="foot">合成降雨压力测试用于核对光流反演和示例阈值。现场实拍请查看户外 RTK 看板。</div>
+</main>
+<script>
+let FLOW=null;                 // 位移反演结果（按需加载）
+let F=0, playing=false, speed=4, timer=null;
+let sceneGd=null, dodGd=null, chartGd=null;
+const $=id=>document.getElementById(id);
+const fmt=x=>x.toFixed(1);
+const b64bytes=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
+const b64u=s=>new Uint16Array(b64bytes(s).buffer);
+
+async function boot(){
+  sceneGd=$('scene'); dodGd=$('dodMap'); chartGd=$('chart');
+  const q=new URLSearchParams(location.search);
+  const r=await fetch('/assets/live_flow.json');
+  if(!r.ok) throw Error("光流基准不可用");
+  FLOW=await r.json();
+  buildFlowScene(); buildFlowMap(); buildFlowChart();
+  $('seek').max=FLOW.frames.length-1;
+  const t=Number(q.get('t'))||0;
+  render(FLOW.frames.reduce((best,f,i)=>Math.abs(f.t-t)<Math.abs(FLOW.frames[best].t-t)?i:best,0));
+  $('load').style.display='none';
+  if(q.get('play')==='1') start();
+}
+
+/* ============================== 01 位移幅值曲面（位移反演） ============================== */
+function flowField(f){
+  if(f._field) return f._field;
+  const q=b64u(f.f);
+  const n=Math.round(Math.sqrt(q.length));
+  const g=[];
+  for(let j=0;j<n;j++){ const row=[]; for(let i=0;i<n;i++) row.push(q[j*n+i]/f.w); g.push(row); }
+  f._n=n; f._field=g; return g;
+}
+function buildFlowScene(){
+  const f=FLOW.frames[0], g=flowField(f), n=f._n;
+  const xs=[]; for(let i=0;i<n;i++) xs.push(i*900/(n-1));
+  Plotly.newPlot(sceneGd,[{type:'surface', z:g, x:xs, y:xs,
+    colorscale:[[0,'#0d1b2a'],[0.25,'#1f4e79'],[0.5,'#3fa7d6'],[0.75,'#f6c445'],[1,'#ef5b2a']],
+    cmin:0, cmax:35, showscale:true,
+    colorbar:{thickness:9,len:.9,tickfont:{size:9},title:{text:'mm',side:'right'}},
+    lighting:{ambient:.55,diffuse:.7,specular:.1,roughness:.9}, hoverinfo:'skip'}],
+    {margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
+     aspectratio:{x:1,y:1,z:.5},camera:{eye:{x:1.25,y:-1.35,z:1.0}},bgcolor:'rgba(255,255,255,0)'},
+     paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false},{displayModeBar:false,responsive:true});
+}
+function buildFlowMap(){
+  const f=FLOW.frames[0], g=flowField(f);
+  Plotly.newPlot(dodGd,[{type:'heatmap', z:g, colorscale:'Inferno', zmin:0, zmax:35, zsmooth:'best',
+    showscale:true, colorbar:{thickness:8,len:.98,tickfont:{size:8},title:{text:'mm',side:'top'}}}],
+    {margin:{l:0,r:2,t:2,b:2},paper_bgcolor:'#fff',plot_bgcolor:'#fff',displayModeBar:false},
+    {displayModeBar:false,responsive:true});
+}
+function buildFlowChart(){
+  chartGd=$('chart');
+  const maxU=Math.max(...FLOW.frames.map(f=>f.u95),1e-3);
+  const maxR=Math.max(...FLOW.frames.map(f=>f.rate),0.1);
+  Plotly.newPlot(chartGd,[
+    {x:[],y:[],mode:'lines',name:'速率',line:{color:'#b3261e',width:2},yaxis:'y'},
+    {x:[],y:[],mode:'lines',name:'U95',line:{color:'#1f3b57',width:2,dash:'dot'},yaxis:'y2'}],
+    {margin:{l:48,r:52,t:10,b:30},paper_bgcolor:'#fff',plot_bgcolor:'#fff',displayModeBar:false,
+     showlegend:true, legend:{orientation:'h',x:0,y:1.12,font:{size:10}},
+     shapes:[],annotations:[],
+     xaxis:{title:{text:'时间 / s',font:{size:11}},gridcolor:'#eef2f5',range:[0,FLOW.meta.duration||15]},
+     yaxis:{title:{text:'速率 (mm/s)',font:{size:11}},gridcolor:'#eef2f5',range:[0,maxR*1.2]},
+     yaxis2:{title:{text:'U95 (mm)',font:{size:11}},overlaying:'y',side:'right',
+             gridcolor:'rgba(0,0,0,0)',range:[0,maxU*1.15]}},
+    {displayModeBar:false,responsive:true});
+}
+
+function render(i){
+  if(!FLOW) return;
+  F=Math.max(0,Math.min(FLOW.frames.length-1,i));
+  renderFlow(F);
+  $('seek').value=F;
+}
+
+function renderFlow(i){
+  const f=FLOW.frames[i];
+  const g=flowField(f), n=f._n;
+  Plotly.restyle(sceneGd,{'z':[g]},[0]);
+  Plotly.restyle(dodGd,{'z':[g]},[0]);
+  let vk=i; while(vk>0 && !FLOW.frames[vk].view) vk--;
+  const vw=FLOW.frames[vk].view;
+  if(vw && $('cam').src!==vw) $('cam').src=vw;
+  $('fno').textContent=String(i).padStart(3,'0');
+  $('ft').textContent=fmt(f.t)+' s';
+  $('k_u95').innerHTML=f.u95.toFixed(1)+'<em>mm</em>';
+  $('k_rate').innerHTML=f.rate.toFixed(2)+'<em>mm/s</em>';
+  $('k_ero').innerHTML=f.peak.toFixed(1)+'<em>mm</em>';
+  const N=Math.max(2,i+1);
+  Plotly.restyle(chartGd,{'x':[FLOW.frames.slice(0,N).map(q=>q.t),FLOW.frames.slice(0,N).map(q=>q.t)],
+                          'y':[FLOW.frames.slice(0,N).map(q=>q.rate),FLOW.frames.slice(0,N).map(q=>q.u95)]},[0,1]);
+  Plotly.relayout(chartGd,{'shapes':flowShapes(f.t),'annotations':flowAnns()});
+  $('phase').textContent='位移反演 · U95 '+f.u95.toFixed(1)+' mm';
+  $('phaseSub').textContent='ArUco 单应性 + DIS 光流（合成基准回放）';
+  $('tbig').textContent='t = '+fmt(f.t)+' s';
+  $('clock').textContent=fmt(f.t)+' / '+fmt(FLOW.meta.duration)+' s';
+  flowWarn(f.t);
+}
+
+/* ============================== 曲线形状 / 预警 ============================== */
+function flowShapes(t){
+  const rule=FLOW.warning.rule.rate_mm_s, wt=FLOW.warning.time;
+  const sh=[{type:'line',x0:0,x1:FLOW.meta.duration,y0:rule,y1:rule,line:{color:'#b3261e',width:1.1,dash:'dot'}}];
+  if(wt!==null) sh.push({type:'line',x0:wt,x1:wt,y0:0,y1:1,yref:'paper',line:{color:'#b3261e',width:1.6}});
+  sh.push({type:'line',x0:t,x1:t,y0:0,y1:1,yref:'paper',line:{color:'#1f3b57',width:1}});
+  return sh;
+}
+function flowAnns(){
+  const rule=FLOW.warning.rule.rate_mm_s, wt=FLOW.warning.time, a=[
+    {x:FLOW.meta.duration,y:rule,text:'示例阈值 '+rule.toFixed(2),showarrow:false,
+     font:{size:9.5,color:'#b3261e'},xanchor:'right',yanchor:'bottom'}];
+  if(wt!==null) a.push({x:wt,y:1,yref:'paper',text:'预警 '+wt.toFixed(2)+' s',showarrow:false,
+     font:{size:10,color:'#b3261e'},xanchor:'left',yanchor:'top'});
+  return a;
+}
+function flowWarn(t){
+  const w=$('warn'), rule=FLOW.warning.rule, wt=FLOW.warning.time;
+  if(wt!==null && t>=wt){ w.className='alertbar on';
+    w.textContent='⚠ 预警：位移速率 ≥ '+rule.rate_mm_s+' mm/s 持续 '+rule.hold_s+' s，于 '+wt.toFixed(2)+' s 触发';
+  } else { w.className='alertbar';
+    w.textContent='监测中：尚未触发预警（判据：位移速率 ≥ '+rule.rate_mm_s+' mm/s 持续 '+rule.hold_s+' s）'; }
+}
+
+/* ============================== 播放控制 ============================== */
+function start(){if(!FLOW||playing)return;playing=true;$('play').textContent='⏸ 暂停';
+  const dt=1000/(10*speed);
+  timer=setInterval(()=>{if(F+1>=FLOW.frames.length){pause();render(FLOW.frames.length-1);}else render(F+1);},dt);}
+function pause(){playing=false;clearInterval(timer);timer=null;$('play').textContent='▶ 播放';}
+$('play').onclick=()=>playing?pause():start();
+$('reset').onclick=()=>{pause();render(0);};
+$('seek').oninput=e=>render(parseInt(e.target.value,10));
+$('spd').onclick=e=>{const b=e.target.closest('button');if(!b)return;speed=parseInt(b.dataset.s,10);
+  [...$('spd').children].forEach(x=>x.classList.toggle('on',x===b));if(playing){pause();start();}};
+boot().catch(()=>{ $('load').textContent='光流基准加载失败，请刷新页面重试。'; });
+</script>
+</body></html>

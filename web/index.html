@@ -160,7 +160,7 @@
  <h1>坡镜智安 SlopeVision <small>— 低成本视觉三维感知与边坡全天候失稳预警系统</small></h1>
  <div class="hdr-links">
   <a class="recon" href="/recon">实拍三维模型 →</a>
-  <a class="real" href="/live">户外 RTK 监测看板 →</a>
+  <a class="real" href="/live?afk=1">RTK 实测轮播看板 →</a>
  </div>
 </header>
 <main>
@@ -303,7 +303,7 @@
   <button class="teal" onclick="runFlowDemo(true,'znorm',1.5)">▶ 降雨压力演示：升级 znorm + FB 门控</button>
   <button class="warnbtn" onclick="runFlowDemo(true,'raw',null)">▶ 消融对比：原版 raw 光流（无门控）</button>
   <button class="ghost" onclick="runFlowDemo(false,'znorm',1.5)">▶ 常规抖动基准</button>
-  <a href="/live?src=flow" style="font-size:13px;color:#236fd1;margin-left:6px">在监测看板回放 →</a>
+  <a href="/live?src=flow" style="font-size:13px;color:#236fd1;margin-left:6px">回放光流合成基准 →</a>
  </div>
  <details style="margin-top:8px;font-size:13px;color:#33475b">
   <summary style="cursor:pointer;font-weight:600">使用自己的固定机位视频或图像序列…</summary>
@@ -332,7 +332,7 @@
   <div>
    <div class="tbl-wrap"><table id="dccrpTable" style="margin-bottom:10px"></table></div>
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <a href="/live?src=dccrp"><button class="teal" type="button">打开 3D 户外 RTK 实测看板 →</button></a>
+    <a href="/live?src=dccrp&amp;play=0"><button class="teal" type="button">逐期查看实测照片与三维测杆 →</button></a>
     <button id="btnDccrpRun" class="ghost" onclick="runDccrpLive()" style="display:none">▶ 现场重跑 65 点 RTK 实测核验</button>
     <a href="/docs-img/dccrp-rtk-validation.png" target="_blank" style="font-size:13px;color:#236fd1">查看四宫格消融高清大图 ↗</a>
    </div>

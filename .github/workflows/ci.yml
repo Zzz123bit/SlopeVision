@@ -44,8 +44,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt httpx
 
-      - name: L0 - Unit tests (visual semantics, upgrades, 3D viewer & photo upload)
-        run: python -m unittest -v test_visual_semantic.py test_upgrades.py test_viewer3d.py test_phone_input.py test_photo_recon.py
+      - name: L0 - Unit tests (visual semantics, upgrades, 3D viewer, photo upload and RTK replay)
+        run: python -m unittest -v test_visual_semantic.py test_upgrades.py test_viewer3d.py test_phone_input.py test_photo_recon.py test_rtk_dashboard.py
 
       - name: L1 - Synthetic pipeline accuracy self-test
         run: python test_synth.py

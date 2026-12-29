@@ -53,9 +53,11 @@ def index():
 
 
 @app.get("/live", response_class=HTMLResponse)
-def live_page():
-    """Monitoring-board demo: same layout language as the deck and the reports."""
-    return open(os.path.join(WEB, "live.html"), encoding="utf-8").read()
+def live_page(src: Optional[str] = None):
+    """Keep synthetic flow diagnostics separate from the measured RTK replay."""
+    page = "flow_replay.html" if src == "flow" else "live.html"
+    with open(os.path.join(WEB, page), encoding="utf-8") as f:
+        return f.read()
 
 
 @app.get("/recon", response_class=HTMLResponse)

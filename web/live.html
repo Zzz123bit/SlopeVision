@@ -1,417 +1,107 @@
 <!doctype html>
-<html lang="zh"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>降雨诱发冲刷 · 监测看板</title>
-<script src="/assets/plotly.min.js"></script>
-<style>
-  :root{--navy:#142f40;--teal:#1f635d;--ink:#172d37;--mute:#5f7787;--line:#d9e2e8;
-        --red:#b3261e;--amber:#c47f17;--bg:#f4f7f9}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","Segoe UI",sans-serif}
-  header{background:#fff;border-bottom:2px solid var(--navy);padding:10px 22px;display:flex;
-         align-items:center;gap:14px;flex-wrap:wrap}
-  header h1{margin:0;font-size:19px;color:var(--navy);letter-spacing:.3px}
-  header .sc{font-size:12px;color:var(--mute)}
-  header .right{margin-left:auto;display:flex;align-items:center;gap:12px}
-  header .t{font-size:17px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums}
-  header .tag{font-size:11.5px;font-weight:700;color:#8a1c15;background:#fdecea;border:1px solid #f0b6b0;
-              border-radius:3px;padding:3px 8px}
-  header .tag.real{color:#0f5a3c;background:#e6f6ee;border-color:#9dd8ba}
-  header .backlink{font-size:12px;color:var(--navy);text-decoration:none;border:1px solid var(--line);
-                   background:#f4f7f9;border-radius:4px;padding:4px 9px}
-  header .backlink.recon-cta{background:#0369a1;color:#fff;border-color:#0284c7;font-weight:700}
-  header .backlink.recon-cta:hover{background:#0284c7}
-  .sim-recon-tip{position:absolute;right:14px;bottom:14px;z-index:6;font-size:12px;font-weight:700;
-                 color:#0369a1;background:#eef7fd;border:1px solid #b6dcf4;border-radius:999px;
-                 padding:5px 11px;text-decoration:none}
-  .sim-recon-tip:hover{background:#dff0fc}
-  .srctabs{display:flex;gap:4px;margin-left:6px}
-  .srctabs button{font-size:12px;padding:4px 10px;border:1px solid var(--line);background:#eef3f8;
-                  color:var(--navy);border-radius:4px;cursor:pointer}
-  .srctabs button.on{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:700}
-  main{max-width:1480px;margin:12px auto 0;padding:0 16px 16px;display:grid;gap:12px;
-       grid-template-columns:1.42fr 1fr;grid-template-rows:auto auto}
-  .panel{background:#fff;border:1px solid var(--line);border-radius:4px;padding:9px 12px 11px;position:relative}
-  .panel h2{margin:0 0 6px;font-size:15px;color:var(--navy);display:flex;gap:9px;align-items:baseline}
-  .panel h2 b{color:var(--navy);font-size:15px}
-  .panel h2 .hint{font-size:11.5px;color:var(--mute);font-weight:400}
-  #p1{grid-row:1/3}
-  #scene{width:100%;height:520px}
-  .stage{position:absolute;left:22px;bottom:14px;z-index:5}
-  .stage b{display:block;font-size:17px;color:var(--red);letter-spacing:.4px}
-  .stage span{display:block;font-size:12px;color:var(--mute);margin-top:2px}
-  .phasebar{position:absolute;right:16px;top:38px;z-index:6;display:flex;gap:6px;align-items:center}
-  .phasebar i{width:46px;height:5px;border-radius:3px;background:#dbe3e9;display:block}
-  .phasebar i.done{background:#8fa9b8}
-  .phasebar i.cur{background:var(--teal)}
-  .phasebar i.warn{background:var(--red)}
-  .phasebar em{font-style:normal;font-size:11px;color:var(--mute);margin-left:4px}
-  .camrow{display:flex;align-items:center;gap:8px}
-  .camwrap{position:relative;width:43%}
-  .camwrap img{width:100%;display:block;border:1px solid var(--line);border-radius:3px;background:#e9eef2}
-  .camwrap .roi{position:absolute;left:18%;top:16%;width:64%;height:66%;
-                border:1.5px dashed rgba(179,38,30,.9);border-radius:2px;pointer-events:none}
-  .camwrap .roitag{position:absolute;left:18%;top:calc(16% - 16px);font-size:10px;color:#b3261e;font-weight:700}
-  .arrow{color:var(--navy);font-size:20px;font-weight:700}
-  #dodMap{width:57%;height:186px}
-  .kpis{display:flex;gap:10px;margin-top:8px}
-  .kpis .k{flex:1;background:#f6f9fb;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
-  .kpis .k span{display:block;font-size:11px;color:var(--mute)}
-  .kpis .k b{font-size:20px;color:var(--navy);font-variant-numeric:tabular-nums}
-  .kpis .k b em{font-style:normal;font-size:11px;color:var(--mute);font-weight:400;margin-left:2px}
-  #chart{width:100%;height:214px}
-  .alertbar{margin-top:7px;font-size:12.5px;font-weight:700;border-radius:3px;padding:7px 10px;
-            background:#eef4f8;border:1px solid #cfe0ea;color:#33556b}
-  .alertbar.on{background:#fdecea;border-color:#f0b6b0;color:#8a1c15}
-  .alertbar.ok{background:#e6f6ee;border-color:#9dd8ba;color:#0f5a3c}
-  .ctrl{grid-column:1/3;display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);
-        border-radius:4px;padding:8px 12px}
-  .ctrl button{background:var(--teal);color:#fff;border:0;border-radius:4px;padding:6px 14px;font-size:13px;
-               cursor:pointer;font-weight:700}
-  .ctrl button.ghost{background:#eef3f8;color:var(--navy);border:1px solid var(--line)}
-  .ctrl input[type=range]{flex:1;accent-color:var(--teal)}
-  .ctrl .clock{font-size:12.5px;color:var(--navy);min-width:92px;font-weight:700}
-  .ctrl .spd{display:flex;gap:4px}
-  .ctrl .spd button{padding:4px 8px;font-size:12px;background:#eef3f8;color:var(--navy);
-                    border:1px solid var(--line);font-weight:400}
-  .ctrl .spd button.on{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:700}
-  .foot{grid-column:1/3;color:var(--mute);font-size:11.5px;text-align:left;padding:0 2px}
-  #sceneMode button{font-size:11.5px;border:1px solid var(--line);background:#eef3f8;color:var(--navy);
-                    border-radius:3px;padding:3px 9px;margin-left:5px;cursor:pointer}
-  #sceneMode button.on{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:700}
-  #load{position:fixed;inset:0;background:rgba(244,247,249,.94);display:flex;align-items:center;
-        justify-content:center;font-size:14px;color:var(--navy);z-index:50}
-</style></head>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#102e37">
+<title>户外 RTK 实测看板 · SlopeVision</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/rtk.css">
+</head>
 <body>
 <header>
-  <h1>降雨诱发冲刷：视觉监测与失稳预警</h1>
-  <span class="srctabs" id="srcTabs">
-    <button data-src="dccrp" class="on">户外 RTK 实测 (DCCRP)</button>
-    <button data-src="flow">位移反演回放</button>
-  </span>
-  <span class="sc" id="scenario"></span>
-  <div class="right"><span class="t" id="tbig">Epoch 1 (0.0 min)</span>
-    <span class="tag real" id="srctag">第三方户外实测 · Zenodo 21441791 (RTK 真值)</span>
-    <a class="backlink recon-cta" href="/recon" title="打开 VGGT 实拍三维模型">VGGT 真实土槽 3D ↗</a>
-    <a class="backlink" href="/">← 巡检控制台</a></div>
-</header>
-<div id="load">正在加载户外真实 RTK 对标数据…</div>
-
-<main>
-  <section class="panel" id="p1">
-    <h2><b>01</b> <span id="t1">三维自然边坡与 RTK 实测测杆</span> <span class="hint" id="sceneHint">绿圆: RTK 真值 · 橙菱: 双目 SIFT 平差反演</span></h2>
-    <div id="scene"></div>
-    <div class="stage"><b id="phase">正在加载…</b><span id="phaseSub"></span></div>
-  </section>
-
-  <section class="panel">
-    <h2><b>02</b> <span id="t2">户外实拍与逐杆位移对标</span> <span class="hint" id="h2hint">右相机实拍 → 13 根测杆位移对比 (cm)</span></h2>
-    <div class="camrow">
-      <div class="camwrap"><img id="cam" alt="camera view">
-        <span class="roi"></span><span class="roitag">监测区域</span></div>
-      <span class="arrow">→</span>
-      <div id="dodMap"></div>
-    </div>
-    <div class="kpis">
-      <div class="k"><span id="k1lab">当期 U95 位移</span><b id="k_u95">0.0<em>cm</em></b></div>
-      <div class="k"><span>瞬时速率</span><b id="k_rate">0.00<em>cm/min</em></b></div>
-      <div class="k"><span id="k3lab">当期 3D 定位 MAE</span><b id="k_ero">0.00<em>cm</em></b></div>
-    </div>
-    <div class="cammeta"><span>帧号 <b id="fno">E01</b></span><span>时刻 <b id="ft">0.0 min</b></span>
-      <span>色标 <b id="cbname">逐杆三维位移 / cm</b></span></div>
-  </section>
-
-  <section class="panel">
-    <h2><b>03</b> <span id="t3">多期位移演化真值对标</span> <span class="hint" id="h3hint">仅首期 14 点标定 → 后 5 期 65 点盲测</span></h2>
-    <div id="chart"></div>
-    <div class="alertbar ok" id="warn">正在加载实测汇总…</div>
-  </section>
-
-  <div class="ctrl">
-    <button id="play">▶ 播放</button>
-    <button class="ghost" id="reset">⟲ 重置</button>
-    <span class="clock" id="clock">0.0 / 94.8 min</span>
-    <input type="range" id="seek" min="0" max="5" value="0" step="1">
-    <span class="spd" id="spd"><button data-s="1">1×</button><button data-s="4" class="on">4×</button>
-      <button data-s="8">8×</button></span>
+  <div class="brand">
+    <svg viewBox="0 0 40 32" width="35" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round">
+      <path d="M2 26L15 5l6 10 4-6 13 17H2Z M9 26l6-10 6 10m0-11 8 11"/>
+    </svg>SlopeVision
   </div>
-  <div class="foot" id="footnote">「户外 RTK 实测」标签页为 Zenodo 21441791 真实自然边坡 CHCNAV i50 RTK 对标数据；「位移反演回放」为固定机位光流合成基准回放；真实多视图土槽三维重建请点击右上角「VGGT 真实土槽 3D」查看。</div>
+  <h1>户外边坡 RTK 看板</h1>
+  <span class="record">实测回放</span>
+  <nav>
+    <a class="online" href="/recon">三维重建</a>
+    <a class="online" href="/">巡检控制台</a>
+    <button id="info" aria-haspopup="dialog">数据说明</button>
+    <button id="fullscreen" title="全屏展示 (F)" aria-pressed="false">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>
+      <span>全屏</span>
+    </button>
+  </nav>
+</header>
+<div id="loading" role="status"><span>正在读取 DCCRP 实测记录…</span><button id="retry" hidden>重新加载</button></div>
+<main id="board" hidden>
+  <section class="visual" aria-label="观测现场">
+    <div id="field"><div id="picture"></div></div>
+    <div id="scene" hidden></div>
+    <div class="views">
+      <button id="photoView" aria-pressed="true">现场实拍</button>
+      <button id="modelView" aria-pressed="false">三维对照</button>
+    </div>
+    <button id="labels" aria-pressed="true">隐藏标号</button>
+    <div class="caption">
+      <div><b id="phase"></b><span id="capture"></span></div>
+      <div id="focus"></div>
+    </div>
+  </section>
+  <section class="comparison">
+    <div class="heading">
+      <h2 id="comparisonTitle">逐杆位移对比</h2>
+      <span id="comparisonNote">相对首期 · 单位 cm</span>
+    </div>
+    <div class="means">
+      <div class="rtk"><span id="rtkLabel">RTK 平均位移</span><strong id="meanRtk"></strong></div>
+      <div class="ba"><span id="baLabel">双目平均位移</span><strong id="meanBa"></strong></div>
+      <div><span id="errLabel">本期定位 MAE</span><strong id="posMae"></strong></div>
+    </div>
+    <div class="barHeading row">
+      <span>测杆</span><span id="scale"></span><b class="rtk">RTK 实测</b><b class="ba">双目估计</b>
+    </div>
+    <div id="markers" aria-label="测杆位移，点击定位实拍标号"></div>
+    <div class="summary">
+      <div class="heading"><h2>盲测结果</h2><span id="sample"></span></div>
+      <div class="metrics">
+        <div>三维定位 MAE <b id="pos"></b></div>
+        <div>位移模长 MAE <b id="mag"></b></div>
+        <div>相关系数 r <b id="corr"></b></div>
+      </div>
+    </div>
+  </section>
+  <section class="history">
+    <div class="heading">
+      <h2 id="chartTitle">13 杆平均位移 <small>cm</small></h2>
+      <div class="legend">
+        <button id="unpin" hidden>全部测杆</button>
+        <span class="rtk">RTK 实测</span><span class="ba">双目估计</span>
+      </div>
+    </div>
+    <div id="history"></div>
+  </section>
+  <section class="playback" aria-label="实测回放控制">
+    <button id="play" aria-pressed="false" title="空格键控制轮播">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path id="playIcon"/></svg>
+      <span>轮播</span>
+    </button>
+    <div id="steps" aria-label="观测期次"></div>
+    <select id="speed" aria-label="轮播间隔">
+      <option value="4">4 秒 / 期</option>
+      <option value="8" selected>8 秒 / 期</option>
+      <option value="15">15 秒 / 期</option>
+    </select>
+  </section>
+  <footer>
+    <span>户外受控移位试验 · 首期 14 点标定，后 5 期移动 13 根测杆</span>
+    <span>DCCRP · Zhang 等，2026 · Zenodo 21441791 · CC BY 4.0</span>
+  </footer>
 </main>
-
-<script>
-/* ============================== 状态 ============================== */
-let SRC='dccrp';               // dccrp | flow
-let FLOW=null;                 // 位移反演结果（按需加载）
-let DCCRP=null;                // 第三方户外真实边坡 RTK 数据（按需加载）
-let SRC_DATA=null;             // 当前数据源
-let F=0, playing=false, speed=4, timer=null;
-let sceneGd=null, dodGd=null, chartGd=null;
-let flowScene=null;
-const $=id=>document.getElementById(id);
-const fmt=x=>x.toFixed(1);
-const b64bytes=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
-const b64u=s=>new Uint16Array(b64bytes(s).buffer);
-
-/* ============================== 启动 ============================== */
-async function boot(){
-  sceneGd=$('scene'); dodGd=$('dodMap'); chartGd=$('chart');
-  const q=new URLSearchParams(location.search);
-  const qs=q.get('src');
-  const src=(qs==='flow')?'flow':'dccrp';
-  await switchSource(src);
-  if(q.get('t')!==null && q.get('t')!==''){const i=Math.round(parseFloat(q.get('t'))*(src==='dccrp'?1:10)); render(Math.max(0,Math.min(SRC_DATA.frames.length-1,i)));}
-  $('load').style.display='none';
-  if(q.get('play')==='1') start();
-}
-
-/* ============================== 数据源切换 ============================== */
-async function switchSource(src){
-  SRC=src;
-  document.querySelectorAll('#srcTabs button').forEach(b=>b.classList.toggle('on',b.dataset.src===SRC));
-  pause();
-  if(SRC==='flow'){
-    if(!FLOW){
-      $('load').style.display='flex'; $('load').textContent='正在加载位移反演结果…';
-      const r=await fetch('/assets/live_flow.json');
-      FLOW=await r.json();
-      $('load').style.display='none';
-    }
-    SRC_DATA=FLOW;
-    $('scenario').textContent='固定机位 2D 位移反演（ArUco 单应性 + DIS 光流）';
-    $('t1').textContent='位移幅值曲面'; $('sceneHint').textContent='2D 反演 · mm';
-    $('t2').textContent='相机帧与位移场'; $('h2hint').textContent='机位图像 → 位移幅值';
-    $('t3').textContent='U95 与位移速率'; $('h3hint').textContent='速率 = U95 位移的时间导数';
-    $('k1lab').textContent='U95 位移'; $('k3lab').textContent='峰值位移';
-    $('cbname').textContent='位移幅值 / mm';
-    $('srctag').className='tag'; $('srctag').textContent='合成基准回放 · 非实测';
-    buildFlowScene(); buildFlowMap(); buildFlowChart();
-  } else {
-    if(!DCCRP){
-      $('load').style.display='flex'; $('load').textContent='正在加载户外真实 RTK 对标数据…';
-      const r=await fetch('/assets/live_dccrp.json');
-      DCCRP=await r.json();
-      DCCRP.frames=DCCRP.epochs;
-      DCCRP.meta={duration:DCCRP.epochs[DCCRP.epochs.length-1].t};
-      $('load').style.display='none';
-    }
-    SRC_DATA=DCCRP;
-    $('scenario').textContent='户外自然边坡 (3.4×9.5 m · 倾角 42.4° · 视距 6.96 m)';
-    $('t1').textContent='三维自然边坡与 RTK 实测测杆'; $('sceneHint').textContent='绿圆: RTK 真值 · 橙菱: 双目 SIFT 平差反演';
-    $('t2').textContent='户外实拍与逐杆位移对标'; $('h2hint').textContent='右相机实拍 → 13 根测杆位移对比 (cm)';
-    $('t3').textContent='多期位移演化真值对标'; $('h3hint').textContent='仅首期 14 点标定 → 后 5 期 65 点盲测';
-    $('k1lab').textContent='当期 U95 位移'; $('k3lab').textContent='当期 3D 定位 MAE';
-    $('cbname').textContent='逐杆三维位移 / cm';
-    $('srctag').className='tag real'; $('srctag').textContent='第三方户外实测 · Zenodo 21441791 (RTK 真值)';
-    buildDccrpScene(); buildDccrpMap(); buildDccrpChart();
-  }
-  const n=SRC_DATA.frames.length;
-  $('seek').max=n-1; $('seek').value=0;
-  $('clock').textContent=SRC==='dccrp'?('0.0 / '+fmt(SRC_DATA.meta.duration)+' min'):('0.0 / '+fmt(SRC_DATA.meta.duration)+' s');
-  render(0);
-}
-
-/* ============================== 01 位移幅值曲面（位移反演） ============================== */
-function flowField(f){
-  if(f._field) return f._field;
-  const q=b64u(f.f);
-  const n=Math.round(Math.sqrt(q.length));
-  const g=[];
-  for(let j=0;j<n;j++){ const row=[]; for(let i=0;i<n;i++) row.push(q[j*n+i]/f.w); g.push(row); }
-  f._n=n; f._field=g; return g;
-}
-function buildFlowScene(){
-  const f=FLOW.frames[0], g=flowField(f), n=f._n;
-  const xs=[]; for(let i=0;i<n;i++) xs.push(i*900/(n-1));
-  flowScene={n,xs,gd:sceneGd};
-  Plotly.newPlot(sceneGd,[{type:'surface', z:g, x:xs, y:xs,
-    colorscale:[[0,'#0d1b2a'],[0.25,'#1f4e79'],[0.5,'#3fa7d6'],[0.75,'#f6c445'],[1,'#ef5b2a']],
-    cmin:0, cmax:35, showscale:true,
-    colorbar:{thickness:9,len:.9,tickfont:{size:9},title:{text:'mm',side:'right'}},
-    lighting:{ambient:.55,diffuse:.7,specular:.1,roughness:.9}, hoverinfo:'skip'}],
-    {margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{visible:false},yaxis:{visible:false},zaxis:{visible:false},
-     aspectratio:{x:1,y:1,z:.5},camera:{eye:{x:1.25,y:-1.35,z:1.0}},bgcolor:'rgba(255,255,255,0)'},
-     paper_bgcolor:'rgba(0,0,0,0)',displayModeBar:false},{displayModeBar:false,responsive:true});
-}
-function buildFlowMap(){
-  const f=FLOW.frames[0], g=flowField(f);
-  Plotly.newPlot(dodGd,[{type:'heatmap', z:g, colorscale:'Inferno', zmin:0, zmax:35, zsmooth:'best',
-    showscale:true, colorbar:{thickness:8,len:.98,tickfont:{size:8},title:{text:'mm',side:'top'}}}],
-    {margin:{l:0,r:2,t:2,b:2},paper_bgcolor:'#fff',plot_bgcolor:'#fff',displayModeBar:false},
-    {displayModeBar:false,responsive:true});
-}
-function buildFlowChart(){
-  chartGd=$('chart');
-  const maxU=Math.max(...FLOW.frames.map(f=>f.u95),1e-3);
-  const maxR=Math.max(...FLOW.frames.map(f=>f.rate),0.1);
-  Plotly.newPlot(chartGd,[
-    {x:[],y:[],mode:'lines',name:'速率',line:{color:'#b3261e',width:2},yaxis:'y'},
-    {x:[],y:[],mode:'lines',name:'U95',line:{color:'#1f3b57',width:2,dash:'dot'},yaxis:'y2'}],
-    {margin:{l:48,r:52,t:10,b:30},paper_bgcolor:'#fff',plot_bgcolor:'#fff',displayModeBar:false,
-     showlegend:true, legend:{orientation:'h',x:0,y:1.12,font:{size:10}},
-     shapes:[],annotations:[],
-     xaxis:{title:{text:'时间 / s',font:{size:11}},gridcolor:'#eef2f5',range:[0,FLOW.meta.duration||15]},
-     yaxis:{title:{text:'速率 (mm/s)',font:{size:11}},gridcolor:'#eef2f5',range:[0,maxR*1.2]},
-     yaxis2:{title:{text:'U95 (mm)',font:{size:11}},overlaying:'y',side:'right',
-             gridcolor:'rgba(0,0,0,0)',range:[0,maxU*1.15]}},
-    {displayModeBar:false,responsive:true});
-}
-
-/* ============================== 主渲染 ============================== */
-function render(i){
-  if(!SRC_DATA) return;
-  const n=SRC_DATA.frames.length;
-  F=Math.max(0,Math.min(n-1,i));
-  if(SRC==='flow') renderFlow(F);
-  else renderDccrp(F);
-  $('seek').value=F;
-}
-
-function buildDccrpScene(){
-  const sf=DCCRP.surface, b14=DCCRP.base_marker_14, ep0=DCCRP.epochs[0];
-  Plotly.newPlot(sceneGd,[
-    {type:'surface', x:sf.E, y:sf.N, z:sf.H,
-     colorscale:[[0,'#3e5c3a'],[0.45,'#6b8e4e'],[0.8,'#9ab36c'],[1,'#c2cfa0']],
-     opacity:0.78, showscale:false, hoverinfo:'skip',
-     lighting:{ambient:0.68,diffuse:0.65,specular:0.05,roughness:0.95}},
-    {type:'scatter3d', mode:'markers+text', name:'CHCNAV RTK 真值',
-     x:ep0.markers.map(m=>m.rtk[0]), y:ep0.markers.map(m=>m.rtk[1]), z:ep0.markers.map(m=>m.rtk[2]),
-     text:ep0.markers.map(m=>'M'+m.id), textposition:'top center', textfont:{size:9,color:'#0c4a30'},
-     marker:{size:6, color:'#0f7a4c', line:{color:'#fff',width:1}}},
-    {type:'scatter3d', mode:'markers', name:'双目 SIFT 平差反演',
-     x:ep0.markers.map(m=>m.ba[0]), y:ep0.markers.map(m=>m.ba[1]), z:ep0.markers.map(m=>m.ba[2]),
-     marker:{size:5.5, symbol:'diamond', color:'#d95f02', line:{color:'#fff',width:0.8}}},
-    {type:'scatter3d', mode:'lines', name:'相对首期位移矢量',
-     x:[], y:[], z:[], line:{color:'#b3261e', width:4}, hoverinfo:'skip'},
-    {type:'scatter3d', mode:'markers+text', name:'坡脚基准杆 M14',
-     x:[b14[0]], y:[b14[1]], z:[b14[2]], text:['基准 M14'], textposition:'top center',
-     textfont:{size:9,color:'#142f40'}, marker:{size:7, symbol:'square', color:'#142f40'}}
-  ],{margin:{l:0,r:0,t:0,b:0}, showlegend:true,
-     legend:{x:0.01,y:0.98,bgcolor:'rgba(255,255,255,0.82)',font:{size:10}},
-     scene:{xaxis:{title:'E (m)',backgroundcolor:'#f8faf9',showbackground:true},
-            yaxis:{title:'N (m)',backgroundcolor:'#f8faf9',showbackground:true},
-            zaxis:{title:'H (m)',backgroundcolor:'#f8faf9',showbackground:true},
-            aspectmode:'data', camera:{eye:{x:1.55,y:-1.15,z:0.72}}},
-     paper_bgcolor:'rgba(0,0,0,0)', displayModeBar:false},{displayModeBar:false,responsive:true});
-}
-
-function buildDccrpMap(){
-  const ep0=DCCRP.epochs[0], ids=ep0.markers.map(m=>'M'+m.id);
-  Plotly.newPlot(dodGd,[
-    {type:'bar', name:'RTK 真值', x:ids, y:ep0.markers.map(m=>m.disp_rtk_cm), marker:{color:'#1f7a58'}},
-    {type:'bar', name:'双目反演', x:ids, y:ep0.markers.map(m=>m.disp_ba_cm), marker:{color:'#d96b27'}}
-  ],{barmode:'group', margin:{l:36,r:8,t:22,b:26}, paper_bgcolor:'#fff', plot_bgcolor:'#fff',
-     showlegend:true, legend:{orientation:'h',x:0,y:1.16,font:{size:9.5}},
-     yaxis:{title:{text:'位移 (cm)',font:{size:10}}, range:[0,62], gridcolor:'#eef2f5'},
-     xaxis:{tickfont:{size:9}}}, {displayModeBar:false,responsive:true});
-}
-
-function buildDccrpChart(){
-  const ts=DCCRP.epochs.map(e=>e.t);
-  Plotly.newPlot(chartGd,[
-    {x:ts, y:DCCRP.epochs.map(e=>e.mean_rtk_cm), mode:'lines+markers', name:'RTK 实测均值',
-     line:{color:'#0f7a4c',width:2.4}, marker:{size:6}},
-    {x:ts, y:DCCRP.epochs.map(e=>e.mean_ba_cm), mode:'lines+markers', name:'双目 SIFT 平差 (改进2)',
-     line:{color:'#1f3b57',width:2.2,dash:'dash'}, marker:{size:6,symbol:'diamond'}},
-    {x:ts, y:DCCRP.epochs.map(e=>e.mean_mono_cm), mode:'lines+markers', name:'单目平面单应 (原基线)',
-     line:{color:'#c44536',width:1.8,dash:'dot'}, marker:{size:5}}
-  ],{margin:{l:46,r:16,t:14,b:30}, paper_bgcolor:'#fff', plot_bgcolor:'#fff', displayModeBar:false,
-     showlegend:true, legend:{orientation:'h',x:0,y:1.15,font:{size:9.5}},
-     xaxis:{title:{text:'观测时刻 / min (Epochs 1–6)',font:{size:10.5}}, gridcolor:'#eef2f5', range:[-2,98]},
-     yaxis:{title:{text:'13 杆平均位移 (cm)',font:{size:10.5}}, gridcolor:'#eef2f5', range:[0,36]}},
-    {displayModeBar:false,responsive:true});
-}
-
-function renderDccrp(i){
-  const ep=DCCRP.epochs[i], ep0=DCCRP.epochs[0];
-  const lx=[], ly=[], lz=[];
-  ep.markers.forEach((m,k)=>{
-    const p0=ep0.markers[k].rtk;
-    lx.push(p0[0], m.ba[0], null); ly.push(p0[1], m.ba[1], null); lz.push(p0[2], m.ba[2], null);
-  });
-  Plotly.restyle(sceneGd,{
-    x:[ep.markers.map(m=>m.rtk[0]), ep.markers.map(m=>m.ba[0]), lx],
-    y:[ep.markers.map(m=>m.rtk[1]), ep.markers.map(m=>m.ba[1]), ly],
-    z:[ep.markers.map(m=>m.rtk[2]), ep.markers.map(m=>m.ba[2]), lz]
-  },[1,2,3]);
-  Plotly.restyle(dodGd,{y:[ep.markers.map(m=>m.disp_rtk_cm), ep.markers.map(m=>m.disp_ba_cm)]},[0,1]);
-  if(ep.view && $('cam').src!==ep.view) $('cam').src=ep.view;
-  $('fno').textContent='E0'+ep.epoch;
-  $('ft').textContent=fmt(ep.t)+' min';
-  $('k_u95').innerHTML=ep.u95_ba_cm.toFixed(1)+'<em>cm (真值 '+ep.u95_rtk_cm.toFixed(1)+')</em>';
-  const prev=i>0?DCCRP.epochs[i-1]:ep;
-  const dt=Math.max(ep.t-prev.t, 1.0);
-  const rate=i>0?Math.abs(ep.mean_ba_cm-prev.mean_ba_cm)/dt:0;
-  $('k_rate').innerHTML=rate.toFixed(2)+'<em>cm/min</em>';
-  $('k_ero').innerHTML=ep.pos_mae_cm.toFixed(2)+'<em>cm</em>';
-  Plotly.relayout(chartGd,{shapes:[{type:'line',x0:ep.t,x1:ep.t,y0:0,y1:1,yref:'paper',line:{color:'#0f7a4c',width:2}}]});
-  $('phase').textContent=ep.label;
-  $('phaseSub').textContent=i===0?'14 根控制杆 + 636 对自然背景 SIFT 一次性标定':'完全盲测（零未来帧泄漏） · 当期 13 杆 3D MAE = '+ep.pos_mae_cm.toFixed(2)+' cm';
-  $('tbig').textContent='Epoch '+ep.epoch+' ('+fmt(ep.t)+' min)';
-  $('clock').textContent=fmt(ep.t)+' / '+fmt(DCCRP.meta.duration)+' min';
-  const baAll=DCCRP.motion_experiment.epoch1_to_65_heldout.stereo_ba;
-  const w=$('warn'); w.className='alertbar ok';
-  w.textContent='✓ 盲测 65 点汇总：3D 定位 MAE '+baAll.pos3d.mae_cm.toFixed(2)+' cm（中位 '+baAll.pos3d.median_cm.toFixed(2)+' cm）｜位移模长 MAE '+baAll.mag_mae_cm.toFixed(2)+' cm｜r = '+baAll.mag_r.toFixed(3)+'（优于论文 GP 回归 6.70 cm）';
-}
-
-function renderFlow(i){
-  const f=FLOW.frames[i];
-  const g=flowField(f), n=f._n;
-  Plotly.restyle(sceneGd,{'z':[g]},[0]);
-  Plotly.restyle(dodGd,{'z':[g]},[0]);
-  let vk=i; while(vk>0 && !FLOW.frames[vk].view) vk--;
-  const vw=FLOW.frames[vk].view;
-  if(vw && $('cam').src!==vw) $('cam').src=vw;
-  $('fno').textContent=String(i).padStart(3,'0');
-  $('ft').textContent=fmt(f.t)+' s';
-  $('k_u95').innerHTML=f.u95.toFixed(1)+'<em>mm</em>';
-  $('k_rate').innerHTML=f.rate.toFixed(2)+'<em>mm/s</em>';
-  $('k_ero').innerHTML=f.peak.toFixed(1)+'<em>mm</em>';
-  const N=Math.max(2,i+1);
-  Plotly.restyle(chartGd,{'x':[FLOW.frames.slice(0,N).map(q=>q.t),FLOW.frames.slice(0,N).map(q=>q.t)],
-                          'y':[FLOW.frames.slice(0,N).map(q=>q.rate),FLOW.frames.slice(0,N).map(q=>q.u95)]},[0,1]);
-  Plotly.relayout(chartGd,{'shapes':flowShapes(f.t),'annotations':flowAnns()});
-  $('phase').textContent='位移反演 · U95 '+f.u95.toFixed(1)+' mm';
-  $('phaseSub').textContent='ArUco 单应性 + DIS 光流（合成基准回放）';
-  $('tbig').textContent='t = '+fmt(f.t)+' s';
-  $('clock').textContent=fmt(f.t)+' / '+fmt(FLOW.meta.duration)+' s';
-  flowWarn(f.t);
-}
-
-/* ============================== 曲线形状 / 预警 ============================== */
-function flowShapes(t){
-  const rule=FLOW.warning.rule.rate_mm_s, wt=FLOW.warning.time;
-  const sh=[{type:'line',x0:0,x1:FLOW.meta.duration,y0:rule,y1:rule,line:{color:'#b3261e',width:1.1,dash:'dot'}}];
-  if(wt!==null) sh.push({type:'line',x0:wt,x1:wt,y0:0,y1:1,yref:'paper',line:{color:'#b3261e',width:1.6}});
-  sh.push({type:'line',x0:t,x1:t,y0:0,y1:1,yref:'paper',line:{color:'#1f3b57',width:1}});
-  return sh;
-}
-function flowAnns(){
-  const rule=FLOW.warning.rule.rate_mm_s, wt=FLOW.warning.time, a=[
-    {x:FLOW.meta.duration,y:rule,text:'示例阈值 '+rule.toFixed(2),showarrow:false,
-     font:{size:9.5,color:'#b3261e'},xanchor:'right',yanchor:'bottom'}];
-  if(wt!==null) a.push({x:wt,y:1,yref:'paper',text:'预警 '+wt.toFixed(2)+' s',showarrow:false,
-     font:{size:10,color:'#b3261e'},xanchor:'left',yanchor:'top'});
-  return a;
-}
-function flowWarn(t){
-  const w=$('warn'), rule=FLOW.warning.rule, wt=FLOW.warning.time;
-  if(wt!==null && t>=wt){ w.className='alertbar on';
-    w.textContent='⚠ 预警：位移速率 ≥ '+rule.rate_mm_s+' mm/s 持续 '+rule.hold_s+' s，于 '+wt.toFixed(2)+' s 触发';
-  } else { w.className='alertbar';
-    w.textContent='监测中：尚未触发预警（判据：位移速率 ≥ '+rule.rate_mm_s+' mm/s 持续 '+rule.hold_s+' s）'; }
-}
-
-/* ============================== 播放控制 ============================== */
-function start(){if(playing)return;playing=true;$('play').textContent='⏸ 暂停';
-  const dt=SRC==='dccrp'?Math.max(220,1800/speed):1000/(10*speed);
-  timer=setInterval(()=>{if(F+1>=SRC_DATA.frames.length){pause();render(SRC_DATA.frames.length-1);}else render(F+1);},dt);}
-function pause(){playing=false;clearInterval(timer);timer=null;$('play').textContent='▶ 播放';}
-$('play').onclick=()=>playing?pause():start();
-$('reset').onclick=()=>{pause();render(0);};
-$('seek').oninput=e=>render(parseInt(e.target.value,10));
-$('spd').onclick=e=>{const b=e.target.closest('button');if(!b)return;speed=parseInt(b.dataset.s,10);
-  [...$('spd').children].forEach(x=>x.classList.toggle('on',x===b));if(playing){pause();start();}};
-$('srcTabs').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.src===SRC)return;switchSource(b.dataset.src);};
-boot();
-</script>
-</body></html>
+<dialog id="details" aria-labelledby="source-title">
+  <form method="dialog"><button aria-label="关闭">×</button></form>
+  <h2 id="source-title">数据与读图说明</h2>
+  <p>本页回放 DCCRP 的户外受控移位试验。研究人员在植被边坡移动 13 根测杆，使用两台固定相机拍摄，并用 RTK 测量坐标。画面展示历史记录，不代表天然滑坡或现场预警。</p>
+  <p>首期使用 14 个控制点标定，逐杆图显示相对参考杆 M14 的高程。之后五期显示各杆相对首期的三维位移长度，共 65 个盲测点。双目估计使用原数据提供的左右像素坐标，三维视图的坡面由首期控制点插值生成。</p>
+  <p>三维定位 MAE 是同一期两种三维坐标之间距离的平均值。位移模长 MAE 则比较两种方法各自相对首期的位移长度，取差值的绝对值再平均。r 表示这两组位移长度的相关系数。</p>
+  <p>照片按右相机文件名标时，图中折线只连接实测期次。点击任一测杆可查看单杆曲线，再次点击可返回均值。方向键切换期次，空格键暂停或继续，F 键切换全屏。</p>
+  <p class="source">Zhang, S. 等（2026）. DCCRP v2.0, 04_Motion_Experiment. DOI 10.5281/zenodo.21441791. CC BY 4.0. 照片经缩放并叠加测点，双目结果由 SlopeVision 计算。</p>
+  <a class="online" href="/live?src=flow">另看光流合成基准</a>
+</dialog>
+<script src="/assets/rtk.js"></script>
+</body>
+</html>
