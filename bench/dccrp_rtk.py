@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import warnings
+from datetime import datetime
 from pathlib import Path
 
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
@@ -502,26 +503,31 @@ def export_live_dccrp(motion_res, raw_arr, light_res, out_live: Path):
         "H": np.round(pts_w[:, 2].reshape(gy.shape), 3).tolist(),
     }
 
-    r_imgs = sorted((motion_dir / "02_Dual-Camera_Images" / "C01B00176(Right camera)").glob("*.jpg"))
-    times_min = [0.0, 17.0, 34.3, 50.9, 68.2, 94.8]
-    ep_labels = [
-        "Epoch 1 (13:57 · 初始基准标定)",
-        "Epoch 2 (14:14 · 第 1 次坡面移位)",
-        "Epoch 3 (14:31 · 第 2 次坡面移位)",
-        "Epoch 4 (14:48 · 第 3 次移位+人员入画)",
-        "Epoch 5 (15:05 · 第 4 次大幅顺坡下移)",
-        "Epoch 6 (15:32 · 第 5 次移位收测)",
-    ]
+    # Match each physical frame to its pixel file, in the order used by load_motion_dataset.
+    # Capture time is the right camera clock, not a continuous RTK sampling interval.
+    camera = "C01B00176(Right camera)"
+    annotations = sorted((motion_dir / "03_Extracted_Pixel_Coordinates" / camera / "pixel").glob("*.txt"))
+    r_imgs = [motion_dir / "02_Dual-Camera_Images" / camera / f.with_suffix(".jpg").name for f in annotations]
+    stamps = [datetime.strptime(f.stem.rsplit("-", 1)[1], "%Y%m%d%H%M%S") for f in r_imgs]
+    if len(stamps) != 6 or any(b <= a for a, b in zip(stamps, stamps[1:])):
+        raise ValueError("Expected six ordered DCCRP motion captures")
     epochs = []
-    for idx, e in enumerate(range(1, 7)):
-        im = cv2.imread(str(r_imgs[idx]))
-        # Draw subtle cyan circles on detected markers on full image before shrinking
-        for mid, (u, v) in pix["Right"][e].items():
-            col = (40, 220, 255) if mid <= 13 else (80, 255, 120)
-            cv2.circle(im, (int(u), int(v)), 24, col, 6, cv2.LINE_AA)
-        thumb = cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA)
-        ok, buf = cv2.imencode(".jpg", thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 72])
-        view_b64 = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii") if ok else ""
+    for e, (photo, stamp) in enumerate(zip(r_imgs, stamps), 1):
+        im = cv2.imread(str(photo))
+        if im is None:
+            raise ValueError(f"Missing or unreadable camera frame: {photo}")
+        height, width = im.shape[:2]
+        # Keep the full unannotated view. The browser overlays the measured image
+        # coordinates so labels can be hidden and selected even after resizing.
+        uv = {str(mid): [round(float(u) / width, 6), round(float(v) / height, 6)]
+              for mid, (u, v) in pix["Right"][e].items()}
+        if set(uv) != {str(i) for i in range(1, 15)} or not all(0 <= x <= 1 for p in uv.values() for x in p):
+            raise ValueError(f"Invalid DCCRP image coordinates: {photo.name}")
+        thumb = cv2.resize(im, (1440, round(1440 * height / width)), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+        if not ok:
+            raise ValueError(f"Could not encode camera frame: {photo.name}")
+        view_b64 = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
 
         ids = sorted(m for m in rtk[e] if m <= 13)
         uL = np.array([pix["Left"][e][m] for m in ids], dtype=np.float64)
@@ -553,8 +559,11 @@ def export_live_dccrp(motion_res, raw_arr, light_res, out_live: Path):
             })
         epochs.append({
             "epoch": e,
-            "t": times_min[idx],
-            "label": ep_labels[idx],
+            "t": round((stamp - stamps[0]).total_seconds() / 60, 4),
+            "captured": stamp.isoformat(),
+            "photo": photo.name,
+            "uv": uv,
+            "label": "首期标定" if e == 1 else f"第 {e - 1} 次受控移位",
             "view": view_b64,
             "markers": markers,
             "pos_mae_cm": round(float(np.mean(pos_errs)), 2),
