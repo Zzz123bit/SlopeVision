@@ -157,7 +157,7 @@
  #fsinfo{font-size:12px;color:#52606c}
 </style>
 <header>
- <h1>坡镜智安 SlopeVision <small>— 低成本视觉三维感知与边坡全天候失稳预警系统</small></h1>
+ <h1>坡镜智安 SlopeVision <small>低成本边坡三维重建与冲刷量测</small></h1>
  <div class="hdr-links">
   <a class="recon" href="/recon">实拍三维模型 →</a>
   <a class="real" href="/live?afk=1">RTK 实测轮播看板 →</a>
@@ -170,7 +170,7 @@
   <span id="photoHealth" class="pill">准备中…</span>
  </div>
  <p class="hero-lead">
-  从不同角度拍下同一处坡面，把 <b>8–12 张</b>照片传到电脑。VGGT 会重建点云，并为连续坡面生成带实拍纹理的三维网格。
+  从不同角度拍摄同一处坡面，把 <b>8–12 张</b>照片传到电脑。用 VGGT 查看三维形状和沟壁细节。要估算冲刷体积，请先布设固定标志，再<a href="#sec-multiepoch">对比雨前和雨后的照片</a>。
  </p>
 
  <input id="photoInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple hidden>
@@ -232,7 +232,7 @@
 
  <div class="quick-nav">
   <span>更多输入与验证</span>
-  <a href="#sec-multiepoch">有标志多期 / 航拍（COLMAP 校核）</a>
+  <a href="#sec-multiepoch">多期冲刷量测与航拍重建</a>
   <a href="#sec-flow">固定机位视频光流</a>
   <a href="#sec-examples">示范样例</a>
   <a href="#dccrpCard">户外 RTK 验证</a>
@@ -240,7 +240,7 @@
 </section>
 
 <div class="card" id="sec-examples">
- <h3>真实实测与公开数据集示例</h3>
+ <h3>公开实测样例 <span class="subhint">土槽采用 Canon 相机照片，降雨试验采用激光高程。手机实拍精度尚待独立验证。</span></h3>
  <div class="exgrid" id="examples">加载中…</div>
  <details id="benchExamplesWrap" style="display:none;margin-top:12px">
   <summary style="cursor:pointer;font-size:13px;color:#52606c;font-weight:600">算法回归与合成基准样例（开发自测用）</summary>
@@ -298,7 +298,7 @@
 </div>
 
 <div class="card" id="sec-flow">
- <h3>轨道二：固定机位高频位移反演（视频 / 图像序列） <span class="subhint">ArUco RANSAC 正射稳像 + 局部 Z-score 光度归一化 + 双帧梯度/前后向一致性遮挡门控</span></h3>
+ <h3>扩展功能 · 固定机位位移分析 <span class="subhint">用视频或图像序列观察局部位移。下方降雨测试使用合成数据。</span></h3>
  <div class="rowline" style="margin-top:4px">
   <button class="teal" onclick="runFlowDemo(true,'znorm',1.5)">▶ 降雨压力演示：升级 znorm + FB 门控</button>
   <button class="warnbtn" onclick="runFlowDemo(true,'raw',null)">▶ 消融对比：原版 raw 光流（无门控）</button>
@@ -322,10 +322,10 @@
 </div>
 
 <div class="card" id="dccrpCard">
- <h3>第三方户外真实边坡 RTK 真值验证与算法升级消融 <span class="badge-real">实测数据 · Zenodo 10.5281/zenodo.21441791 (CC BY 4.0)</span></h3>
+ <h3>专项验证 · 户外测杆定位与昼夜光流 <span class="badge-real">DCCRP · Zenodo 10.5281/zenodo.21441791 (CC BY 4.0)</span></h3>
  <p style="margin:0 0 10px;font-size:13px;color:#425466;line-height:1.55">
-  场景：户外真实植被边坡（3.4 m × 9.5 m，倾角 42.4°，自然起伏 45.6 cm，视距 6.96 m，掠射角 63.5°），双固定 4K 相机配 <b>CHCNAV i50 RTK</b> 三维真值。
-  严格按 <b>仅首期 Epoch 1（14 点 + 636 对无标注背景 SIFT）一次性标定 → 后 5 期 65 个盲测点</b> 评测（零机器学习），并完成正午→午夜（−85.9% 照度骤降）光流稳定性核验。
+  双目相机记录 13 根测杆的受控移位。首期用 14 个 RTK 控制点和 636 对背景特征标定，随后 5 期共 <b>65 个点次</b>用于盲测。
+  另取静止坡面正午和午夜的照片，比较全图虚假位移的第 95 百分位数（P95）。筛选后的数值仅覆盖保留区域。两项试验均未验证天然滑坡预警能力。
  </p>
  <div class="kpi green" id="dccrpKpi">加载实测指标中…</div>
  <div class="twocol">
@@ -697,12 +697,13 @@ function renderDccrpSummary(d){
   const nn=d.lighting_conditions.noon_to_night;
   const k=(a,b)=>`<div>${a}<b>${b}</b></div>`;
   const drop2d=((1-ba.pos2d.mae_cm/mf.pos2d.mae_cm)*100).toFixed(1);
-  const dropLight=((1-nn.znorm.fb_p95_px/nn.raw.all_p95_px)*100).toFixed(1);
+  const dropLight=((1-nn.znorm.all_p95_px/nn.raw.all_p95_px)*100).toFixed(1);
   $('dccrpKpi').innerHTML=
     k('65 盲测点 3D 定位 MAE',ba.pos3d.mae_cm.toFixed(2)+' cm (中位 '+ba.pos3d.median_cm.toFixed(2)+')')+
     k('坡面 2D 定位 MAE',ba.pos2d.mae_cm.toFixed(2)+' cm (−'+drop2d+'%)')+
     k('三维位移模长回归',ba.mag_mae_cm.toFixed(2)+' cm · r='+ba.mag_r.toFixed(3))+
-    k('正午→午夜 (−85.9%) 误报',nn.raw.all_p95_px.toFixed(1)+' → '+nn.znorm.fb_p95_px.toFixed(1)+' px (−'+dropLight+'%)');
+    k('昼夜全图虚假位移 P95',nn.raw.all_p95_px.toFixed(2)+' → '+nn.znorm.all_p95_px.toFixed(2)+' px (−'+dropLight+'%)')+
+    k('一致性与纹理筛选后 P95',nn.znorm.fb_p95_px.toFixed(2)+' px · 保留 '+nn.znorm.fb_valid_pct.toFixed(1)+'% 像素');
   const rows=[
     ['单目平面单应 (flow.py 基线)',mf.pos2d.mae_cm+' cm','—',mf.mag_mae_cm+' cm',mf.mag_r.toFixed(3)],
     ['单目 + 2.5D 基准地形求交 (改进 1)',s.mono_dem.pos2d.mae_cm+' cm',s.mono_dem.pos3d.mae_cm+' cm',s.mono_dem.mag_mae_cm+' cm',s.mono_dem.mag_r.toFixed(3)],
