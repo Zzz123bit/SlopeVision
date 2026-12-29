@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10281f">
   <meta name="description" content="用普通手机从多个角度拍摄坡面，在电脑上用 VGGT-1B 重建三维模型。支持航拍、固定机位视频和双目图像，配合标定和多期照片可估计冲刷深度、面积与体积。">
-  <title>坡镜智安 SlopeVision｜边坡冲刷三维监测</title>
+  <title>坡镜智安 SlopeVision｜低成本边坡三维重建与冲刷量测</title>
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -17,10 +17,10 @@
         <span>坡镜智安 <small>SlopeVision</small></span>
       </a>
       <nav aria-label="主要导航">
-        <a href="#demos">演示报告</a>
-        <a href="#board">监测看板</a>
-        <a href="#method">技术路线</a>
-        <a href="#validation">验证进展</a>
+        <a href="#demos">实拍案例</a>
+        <a href="#method">量测方法</a>
+        <a href="#validation">精度验证</a>
+        <a href="#board">扩展试验</a>
         <a class="repo-link" href="https://github.com/Zzz123bit/SlopeVision">GitHub <span aria-hidden="true">↗</span></a>
       </nav>
     </header>
@@ -30,64 +30,70 @@
   <div class="masthead">
       <section class="wrap hero" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <p class="kicker"><span aria-hidden="true"></span>低成本采集 · 手机多视图照片与无人机航片</p>
-          <h1 id="hero-title">边坡冲刷<br><em>三维监测</em></h1>
-          <p class="hero-summary">用普通手机从不同角度拍 8–12 张照片，在电脑上用 VGGT-1B 重建坡面。要估算冲刷体积，先在边框上固定标志并记录坐标，再拍下冲刷前后的坡面，比较两次测得的高程。</p>
+          <p class="kicker"><span aria-hidden="true"></span>低成本边坡巡检 · SlopeVision</p>
+          <h1 id="hero-title">用手机拍坡面<br><em>量出冲刷变化</em></h1>
+          <p class="hero-summary">从不同角度拍 8–12 张照片，在电脑上重建三维坡面。要量出一场雨冲走了多少土，先布设固定标志并测定坐标，再比较雨前和雨后的高程。</p>
           <div class="hero-actions">
-            <a class="button button-bright" href="demo-recon3d.html">旋转查看实拍土槽 <span aria-hidden="true">↗</span></a>
+            <a class="button button-bright" href="demo-recon3d.html">查看三维模型 <span aria-hidden="true">↗</span></a>
+            <a class="button button-quiet" href="demo-photos.html">读冲刷报告 <span aria-hidden="true">↗</span></a>
             <a class="button button-quiet" href="#run">用自己的照片 <span aria-hidden="true">↓</span></a>
-            <a class="button button-quiet" href="demo-photos.html">量测报告 <span aria-hidden="true">↗</span></a>
           </div>
         </div>
 
         <figure class="hero-figure">
           <div class="figure-heading">
-            <div><strong>激光实测高程变化</strong><span>USDA 降雨土箱 · Run 1</span></div>
-            <span class="figure-time">0 → 9.27 h</span>
+            <div><strong>Cryolab 实拍土槽</strong><span>Ex61 · Canon EOS 600D</span></div>
+            <a href="https://doi.org/10.5281/zenodo.13364645">Lotsari 等 · CC BY 4.0</a>
           </div>
-          <div class="terrain-frame">
-            <img src="images/hero-terrain.webp" alt="USDA-ARS Walnut Gulch 真实降雨土箱 Run 1（20% 陡坡，0 至 9.27 小时）的高程变化三维实体块。暖色区域表示细沟与坡面冲刷，局部青色表示微地形堆积。" fetchpriority="high">
+          <div class="case-switch" role="group" aria-label="查看同一土槽的采集与量测结果">
+            <input class="visually-hidden" type="radio" name="example" id="photo">
+            <label for="photo">实拍照片</label>
+            <input class="visually-hidden" type="radio" name="example" id="model" checked>
+            <label for="model">三维重建</label>
+            <input class="visually-hidden" type="radio" name="example" id="change">
+            <label for="change">冲淤量测</label>
+            <div class="case-pane shot">
+              <img src="images/cryolab-field.jpg" alt="冲刷后沙面、沟壁及固定环形标志，原图 IMG_2702" width="1280" height="854">
+              <p>冲刷后的相机照片，标志坐标用于恢复尺度。</p>
+            </div>
+            <div class="case-pane mesh">
+              <a href="demo-recon3d.html"><img src="images/cryolab-mesh.png" alt="VGGT 用 12 张实拍照片重建的湿砂坡面，点击打开三维浏览器" width="1280" height="760" fetchpriority="high"></a>
+              <p>VGGT-1B · 12 张照片 <a href="demo-recon3d.html">旋转查看 ↗</a></p>
+            </div>
+            <div class="case-pane delta">
+              <a href="demo-photos.html"><img src="images/demo-photos.png" alt="COLMAP 实拍点云和矩形选区高程变化图，暖色表示冲刷，冷色表示堆积" width="2400" height="1200"></a>
+              <p>两期各 23 张 · 选区冲刷 299.9 cm³ <a href="demo-photos.html">查看报告 ↗</a></p>
+            </div>
           </div>
-          <figcaption class="figure-legend">
-            <span><i class="erosion" aria-hidden="true"></i>冲刷</span>
-            <span><i class="deposition" aria-hidden="true"></i>堆积</span>
-            <a class="figure-jump" href="#erosion">查看真实坡度对比 <span aria-hidden="true">↓</span></a>
-          </figcaption>
         </figure>
       </section>
-
-      <section class="summary-band" aria-labelledby="summary-title">
+      <section class="summary-band" aria-label="两组独立试验的量测结果">
         <div class="wrap summary-inner">
-          <div class="summary-context">
-            <h2 id="summary-title">USDA 真实降雨土箱 · Run 1</h2>
-            <p>20% 陡坡 · 4 期激光扫描（0 → 9.27 h）</p>
+          <div class="summary-group">
+            <h2>渲染土箱基准 <span>COLMAP + SGBM · 每期 6 张</span></h2>
+            <dl class="metrics">
+              <div><dt>两期共同覆盖率</dt><dd>100%</dd></div>
+              <div><dt>冲刷体积偏差</dt><dd>−5.6%</dd></div>
+              <div><dt>18 点深度 RMSE</dt><dd>1.63 <span>mm</span></dd></div>
+            </dl>
           </div>
-          <dl class="metrics">
-            <div><dt>全区 DoD 净流失</dt><dd>182.6 <span>L</span></dd></div>
-            <div><dt>出口实测集沙</dt><dd>249 <span>kg</span></dd></div>
-            <div><dt>最大下切深度</dt><dd>44.1 <span>mm</span></dd></div>
-          </dl>
+          <div class="summary-group">
+            <h2>USDA 降雨试验 <span>6 组 · 22 对累计观测</span></h2>
+            <dl class="metrics">
+              <div><dt>净流失体积与集沙质量的相关系数</dt><dd><span>r = </span>0.967</dd></div>
+            </dl>
+          </div>
         </div>
+        <p class="wrap summary-note">上述结果来自渲染照片和激光扫描，手机实拍精度还需独立验证。<a href="#validation">查看试验条件 ↓</a></p>
       </section>
   </div>
 
   <div class="main-sections">
-    <section class="wrap erosion-section" id="erosion" aria-labelledby="erosion-title">
-      <h2 class="visually-hidden" id="erosion-title">真实降雨边坡冲刷与坡度响应实测</h2>
-      <figure class="erosion-figure">
-        <img src="images/erosion-schematic.png" width="2760" height="1620" loading="lazy" decoding="async"
-             alt="USDA-ARS Walnut Gulch 真实降雨土箱 20% 陡坡 Run 1 与 5% 缓坡 Run 3 的三维高程变化并排对比。左图展示陡坡深切细沟群，右图展示缓坡早期细沟与局部泥沙堆积带。">
-        <figcaption>
-          <p>暖色表示冲刷，蓝色表示局部堆积。两幅三维高程差均直接取自 USDA-ARS Walnut Gulch 真实降雨土箱（2.0 × 6.1 m，CC BY 4.0）。</p>
-          <a class="text-link" href="images/erosion-schematic.png">打开高清图 <span aria-hidden="true">↗</span></a>
-        </figcaption>
-      </figure>
-    </section>
 
     <section class="wrap section" id="demos" aria-labelledby="demos-title">
       <div class="section-heading">
-        <h2 id="demos-title">演示报告</h2>
-        <p>这些场景已提前生成。土槽采用 Canon 相机实拍，岩坡采用无人机航片，降雨土箱采用激光高程数据。</p>
+        <h2 id="demos-title">从实拍照片到冲刷报告</h2>
+        <p>先看三维模型，再查看同一土槽的冲刷选区。另有 USDA 激光扫描数据，可对照真实降雨中的坡面变化。</p>
       </div>
       <div class="demo-grid">
         <article class="demo-card demo-card-featured">
@@ -109,7 +115,7 @@
           <div class="demo-content">
             <p class="sample-type">真实土槽实拍 · Canon EOS 600D 每期 23 张（CC BY 4.0）</p>
             <h3>用冲刷前后的照片量测土槽</h3>
-            <p>COLMAP + SGBM 用固定标志统一两期坐标，坡面共同覆盖 99.2%，稳定区噪声 1.20 mm。矩形分析区内估计冲刷体积为 299.9 cm³，文献报告的 356 cm³ 覆盖全坡。</p>
+            <p>两期相隔约 33 分钟，共同覆盖 99.2%。矩形选区冲刷 299.9 cm³，堆积 40.0 cm³，净流失 259.9 cm³。文献的 356 cm³ 覆盖全坡，范围不同。</p>
             <a class="text-link" href="demo-photos.html">查看土槽量测报告 <span aria-hidden="true">↗</span></a>
           </div>
         </article>
@@ -120,7 +126,7 @@
           <div class="demo-content">
             <p class="sample-type">真实降雨实测 · USDA Run 1（20% 陡坡 · 4 期）</p>
             <h3>真实降雨冲刷三维报告</h3>
-            <p>基于 USDA-ARS Walnut Gulch 2.0×6.1 m 真实降雨土箱 4 期激光高程（0→9.27 h），20 mm 网格流水线复算净流失 184.9 L（原生 5 mm 全区 182.6 L，出口实测 249 kg）；拖动滑块查看逐期三维演化。</p>
+            <p>在 9.27 小时内，5 mm 激光网格显示全区净流失 182.6 L，出口收集泥沙 249 kg。拖动滑块查看 4 期变化，演示采用 20 mm 网格复算，得到 184.9 L。</p>
             <a class="text-link" href="demo-real-erosion.html" aria-label="打开真实降雨冲刷三维报告">打开真实冲刷报告 <span aria-hidden="true">↗</span></a>
           </div>
         </article>
@@ -142,42 +148,10 @@
       </ul>
     </section>
 
-    <section class="wrap section board-section" id="board" aria-labelledby="board-title">
-      <div class="section-heading">
-        <h2 id="board-title">实时监测看板</h2>
-        <p>用于观察两次多视图拍照之间的坡面位移与户外双目 RTK 实测对标。启动<a href="#run">本地服务</a>后，打开 <code>/live</code> 默认进入户外 RTK 实测看板（DCCRP），也可切换至 <code>/live?src=flow</code> 回放固定机位光流位移反演。</p>
-      </div>
-      <div class="board-layout">
-        <figure class="board-video">
-          <a href="images/live-dccrp-mode.png" aria-label="查看户外 RTK 实测监测看板高清图">
-            <img src="images/live-dccrp-mode.png" alt="户外真实自然边坡实时监测看板（DCCRP，Zenodo 21441791），展示三维自然坡面与 13 根 CHCNAV RTK 测杆、右相机实拍、逐杆位移对标与多期演化曲线。" width="1440" height="860" loading="lazy" decoding="async" style="width:100%;height:auto;display:block;border-radius:8px">
-          </a>
-          <figcaption>户外自然边坡 6 期实测对标（Zenodo 21441791，CC BY 4.0）：65 个盲测 RTK 点三维定位 MAE 5.87 cm。另支持固定机位光流位移回放（<code>/live?src=flow</code>，<a href="images/live-flow-mode.png">查看光流模式截图</a>）。</figcaption>
-        </figure>
-        <div class="board-points">
-          <article class="board-point">
-            <p class="sample-type">01 · 户外实测</p>
-            <h3>双目 SIFT 对极 + RTK 真值对标</h3>
-            <p>三维草坡底图叠加 13 根真实 CHCNAV RTK 测杆位置与双目反演轨迹，仅用首期 14 点一次性标定即可在后 5 期 65 点盲测中保持 5.87 cm 3D 精度。</p>
-          </article>
-          <article class="board-point">
-            <p class="sample-type">02 · 固定机位反演</p>
-            <h3>相机帧 → 全场位移云图</h3>
-            <p>ArUco RANSAC 正射稳像配合局部 Z-score 光度归一化与前后向一致性门控，压制降雨润湿与昼夜照度骤降带来的虚假位移（误报降幅 91.5%）。</p>
-          </article>
-          <article class="board-point">
-            <p class="sample-type">03 · 演化与预警</p>
-            <h3>逐期演化曲线与持续阈值判据</h3>
-            <p>同步展示 13 杆平均位移演化、U95 瞬时速率与持续阈值预警状态栏；正式多期任务也会在输出目录自动生成离线自包含 <code>board.html</code>。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
     <section class="method-section" id="method" aria-labelledby="method-title">
       <div class="wrap section">
         <div class="section-heading">
-          <h2 id="method-title">从照片到巡检报告</h2>
+          <h2 id="method-title">怎样拍，怎样算</h2>
           <p>先拍一组照片查看相对形状。要计算冲刷体积，需在拍摄前布设已知坐标的固定标志，并采集至少两期照片。</p>
         </div>
         <ol class="method-grid">
@@ -202,10 +176,22 @@
       </div>
     </section>
 
+    <section class="wrap erosion-section" id="erosion" aria-labelledby="erosion-title">
+      <h2 class="visually-hidden" id="erosion-title">真实降雨边坡冲刷与坡度响应实测</h2>
+      <figure class="erosion-figure">
+        <img src="images/erosion-schematic.png" width="2760" height="1620" loading="lazy" decoding="async"
+             alt="USDA-ARS Walnut Gulch 真实降雨土箱 20% 陡坡 Run 1 与 5% 缓坡 Run 3 的三维高程变化并排对比。左图展示陡坡深切细沟群，右图展示缓坡早期细沟与局部泥沙堆积带。">
+        <figcaption>
+          <p>暖色表示冲刷，蓝色表示局部堆积。两幅三维高程差均直接取自 USDA-ARS Walnut Gulch 真实降雨土箱（2.0 × 6.1 m，CC BY 4.0）。</p>
+          <a class="text-link" href="images/erosion-schematic.png">打开高清图 <span aria-hidden="true">↗</span></a>
+        </figcaption>
+      </figure>
+    </section>
+
     <section class="wrap section validation-section" id="validation" aria-labelledby="validation-title">
       <div class="section-heading">
-        <h2 id="validation-title">验证进展</h2>
-        <p>渲染照片基准使用有已知真值的两时相土箱场景，能检查三维重建到冲淤计量的整条流程。</p>
+        <h2 id="validation-title">量测精度怎样验证</h2>
+        <p>已知真值的渲染土箱用于检查深度和体积误差。另一组真实降雨试验用出口集沙量对照激光高程算出的净流失量。</p>
       </div>
       <p class="ablation"><strong>稳定区校正</strong>　含模拟漂移的合成试验中，末期冲刷估计由 1.51 L 提升到 1.96 L（平面）与 2.73 L（非刚性），真值为 3.16 L。 <a href="https://github.com/Zzz123bit/SlopeVision/blob/main/test_drift.py">复现实验</a></p>
       <div class="validation-grid">
@@ -221,7 +207,7 @@
               <tr><th scope="row"><strong>COLMAP + SGBM（多期量测）</strong></th><td><strong>−5.6%</strong></td><td><strong>1.63 mm</strong></td><td><strong>100.0%</strong></td></tr>
             </tbody>
           </table>
-          <p id="bench-note">升级宽画幅立体校正（alpha=1.0）与交会角像对筛选后，COLMAP + SGBM 恢复全部 18/18 测点（R² = 0.928，冲沟长度误差 1.9 cm）。<a href="images/colmap-upgrade.png">查看改造前后对比图</a></p>
+          <p id="bench-note">渲染真值为 147.7 cm³，改进后估得 139.4 cm³，低估约 8.3 cm³。全部 18 个测点均有深度估计。<a href="images/colmap-upgrade.png">查看改造前后对比图</a></p>
         </div>
         <div class="validation-aside">
           <h3>手机实拍精度还需独立验证</h3>
@@ -230,14 +216,42 @@
         </div>
       </div>
       <figure class="erosion-figure real-soilbox">
-        <img src="images/walnut-run1.webp" width="1740" height="1151" loading="lazy" decoding="async"
-             alt="USDA Walnut Gulch 真土箱的两期激光高程差。上图保留原始差分，下图减去全区中位数，两图使用同一色标。">
+        <img src="images/timeline.png" loading="lazy" decoding="async" alt="USDA 六组试验的累计净流失体积与累计集沙质量对比">
         <figcaption>
-          <p>USDA-ARS Walnut Gulch 6 组 22 期真实降雨土箱验证（DoD 净流失 vs 出口称重 r = 0.967，中位表观密度 1.20 kg/L；未公布干密度，保留原单位 kg/L）</p>
-          <span><a class="text-link" href="images/timeline.png">查看 6 组 22 期回归图 <span aria-hidden="true">↗</span></a>　<a class="text-link" href="https://doi.org/10.5281/zenodo.11478054">公开数据（CC BY 4.0） <span aria-hidden="true">↗</span></a></span>
+          <p>USDA 共扫描 28 期，扣除每组的起始时刻后得到 22 对累计观测。净流失体积（L）与出口集沙质量（kg）的相关系数 r = 0.967，反映两者的变化趋势。</p>
+          <span><a class="text-link" href="images/timeline.png">查看累计量对照图 <span aria-hidden="true">↗</span></a>　<a class="text-link" href="https://doi.org/10.5281/zenodo.11478054">公开数据（CC BY 4.0） <span aria-hidden="true">↗</span></a></span>
         </figcaption>
       </figure>
 
+    </section>
+
+    <section class="wrap section board-section" id="board" aria-labelledby="board-title">
+      <div class="section-heading">
+        <h2 id="board-title">扩展试验 · 户外测杆位移</h2>
+        <p>固定双目相机记录测杆的受控移位。DCCRP 的 6 期实拍记录用于检验定位精度，尚未验证天然滑坡预警能力。</p>
+      </div>
+      <div class="board-layout">
+        <figure class="board-video">
+          <a href="images/live-dccrp-mode.png"><img src="images/live-dccrp-mode.png" alt="DCCRP 第五期实拍、13 根测杆位移、曲线与盲测误差" width="1440" height="810" loading="lazy" decoding="async"></a>
+          <figcaption>DCCRP · Zhang 等，2026 · CC BY 4.0 · <a href="https://doi.org/10.5281/zenodo.21441791">数据来源</a></figcaption>
+        </figure>
+        <div class="board-points">
+          <article class="board-point">
+            <h3>逐杆查看实测与估计</h3>
+            <p>第 5 期 M12 杆实测移动 58.56 cm，双目估计 56.51 cm，低估 2.05 cm。选中测杆即可查看六次观测的位移。</p>
+          </article>
+          <article class="board-point">
+            <h3>65 个点次的盲测结果</h3>
+            <p>首期用 14 个控制点标定。后 5 期每期测 13 根杆，三维定位平均绝对误差为 5.87 cm，位移模长平均绝对误差为 3.37 cm。</p>
+          </article>
+          <article class="board-point">
+            <h3>实测记录离线回放</h3>
+            <p>启动<a href="#run">本地服务</a>后打开 <code>/live</code>，每期默认停留 8 秒。也可以运行 <code>python scripts/export_rtk_board.py</code> 导出离线看板。</p>
+          </article>
+        </div>
+      </div>
+      <details class="supplement">
+        <summary>查看定位误差、昼夜光照与合成降雨专项试验</summary>
       <div class="validation-grid" style="margin-top:18px">
         <div class="evidence">
           <table>
@@ -252,31 +266,22 @@
               <tr><th scope="row"><strong>双目 SIFT 对极 + 物理先验平差（改进 2）</strong></th><td><strong>4.93 cm</strong></td><td><strong>5.87 cm</strong></td><td><strong>3.37 cm / 0.918</strong></td></tr>
             </tbody>
           </table>
-          <p>在 3.4 × 9.5 m、倾角 42.4°、视距 6.96 m（掠射角 63.5°）的真实草坡上，零机器学习联合平差将 2D 定位误差降低 67.1%，盲测三维定位中位误差 4.54 cm，优于数据集 GP 机器学习回归盲测（6.70 cm）。</p>
+          <p>坡面 2D 定位误差按同一批测杆比较。单目平面法无法提供三维定位误差，表中以横线标注。</p>
         </div>
         <div class="validation-aside">
-          <h3>昼夜 −85.9% 照度骤降实测</h3>
-          <p>同一户外静止边坡从正午（灰度 168.8）到午夜（23.8），原始光流虚假位移 U95 飙至 59.8 px；启用 <code>znorm + 前后向一致性门控</code> 后压至 <strong>5.1 px（降幅 91.5%）</strong>，有效覆盖率 70.9%。</p>
-          <a class="text-link" href="images/dccrp-rtk-validation.png">查看四宫格实测消融图 <span aria-hidden="true">↗</span></a>
+          <h3>正午与午夜的静态照片</h3>
+          <p>照片平均灰度相差 85.9%。在全图范围内，光度归一化使虚假位移 P95 从 59.79 降到 7.10 px，降低 88.1%。另两对照片的全图 P95 略有上升。</p>
+          <p>进一步筛选后保留 70.9% 的像素，所保留区域的 P95 为 5.10 px。P95 表示位移长度的第 95 百分位数。</p>
           <a class="text-link" href="https://doi.org/10.5281/zenodo.21441791">DCCRP 公开数据集（CC BY 4.0） <span aria-hidden="true">↗</span></a>
         </div>
       </div>
 
-      <figure class="erosion-figure real-soilbox" style="margin-top:16px">
-        <img src="images/dccrp-rtk-validation.png" width="2376" height="1656" loading="lazy" decoding="async"
-             alt="DCCRP 户外真实边坡 65 个盲测 RTK 点几何算法递进消融、掠射视角离面视差机理、三维位移回归与昼夜光流误报抑制四宫格对比图。">
-        <figcaption>
-          <p>第三方真实户外边坡 RTK 验证与三项算法升级消融（<code>python bench/dccrp_rtk.py</code> 可复现）</p>
-          <a class="text-link" href="images/dccrp-rtk-validation.png">打开高清图 <span aria-hidden="true">↗</span></a>
-        </figcaption>
-      </figure>
-
       <div class="validation-grid" style="margin-top:18px">
         <div class="evidence">
           <table>
-            <caption>固定机位 2D 位移反演 · 常规抖动与降雨压力消融</caption>
+            <caption>合成视频试验 · 固定机位位移分析</caption>
             <thead>
-              <tr><th scope="col">工况与方案</th><th scope="col">U95 RMSE</th><th scope="col">峰值（真值 28.84 mm）</th><th scope="col">预警（真值 3.3 s）</th></tr>
+              <tr><th scope="col">工况与方案</th><th scope="col">U95 RMSE</th><th scope="col">峰值（真值 28.84 mm）</th><th scope="col">阈值触发（参考 3.3 s）</th></tr>
             </thead>
             <tbody>
               <tr><th scope="row">常规抖动（升级 znorm）</th><td>0.38 mm</td><td>29.38 mm</td><td>3.8 s</td></tr>
@@ -284,7 +289,7 @@
               <tr><th scope="row"><strong>降雨压力（升级 znorm）</strong></th><td><strong>0.26 mm</strong></td><td><strong>29.19 mm</strong></td><td><strong>3.4 s</strong></td></tr>
             </tbody>
           </table>
-          <p>引入 5×5 中值去高光与局部高斯 Z-score 光度归一化后，42% 润湿变暗、水膜反光与 20° 斜拍压力下的 U95 RMSE 下降 115 倍。</p>
+          <p>合成视频叠加了反光、遮挡和斜拍。触发时间取自模拟形变，不能用于推断现场预警提前量。</p>
         </div>
         <div class="validation-aside">
           <h3>两次采集之间的位移</h3>
@@ -293,6 +298,7 @@
           <a class="text-link" href="images/flow-stress-compare.png">查看降雨压力消融图</a>
         </div>
       </div>
+      </details>
     </section>
 
     <section class="run-section" id="run" aria-labelledby="run-title">
@@ -312,7 +318,7 @@ python -m uvicorn slopevision.api:app --host 127.0.0.1 --port 0</code></pre>
         <p class="run-hint">
           运行以上命令，在电脑浏览器中打开终端显示的地址。使用 Orca 工作树时，第二条命令请换成 <code>.\scripts\orca_verify.ps1 -Tier Serve</code>。
           在首页选择同一组的 <b>3–24 张 JPG 或 PNG 静态照片</b>，每张不超过 6400 万像素、20 MiB，合计不超过 120 MiB。HEIC 请先转为 JPEG。VGGT 均匀选取最多 12 张。未标定的模型保留相对形状，可下载 PLY 点云。
-          有标志和多期照片时，选择会话目录与布局文件生成量测报告。也可打开 <code>/recon</code> 查看实拍场景，或打开 <code>/live</code> 查看监测看板。
+          有标志和多期照片时，选择会话目录与布局文件生成量测报告。也可打开 <code>/recon</code> 查看实拍场景，或打开 <code>/live</code> 查看实测回放。
         </p>
       </div>
     </section>
